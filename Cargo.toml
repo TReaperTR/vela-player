@@ -1,0 +1,46 @@
+﻿[package]
+name = "vela"
+version = "1.0.0"
+edition = "2024"
+description = "Vela — Rust + GPUI ile yazılmış sade, cam berraklığında masaüstü video oynatıcı"
+license = "MIT"
+authors = ["TReaperTR"]
+
+[lib]
+name = "vela"
+path = "src/lib.rs"
+
+[[bin]]
+name = "vela"
+path = "src/main.rs"
+
+[profile.dev]
+opt-level = 1
+debug = 1
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = "0.3.0"
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+raw-window-handle = "0.6"
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_HiDpi",
+] }
+ureq = { version = "2.12", default-features = false, features = ["json", "tls", "gzip"] }
+sha1 = "0.10"
+regex = "1"
+encoding_rs = "0.8"
+uuid = { version = "1", features = ["v4"] }

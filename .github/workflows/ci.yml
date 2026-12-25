@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v4
+
+      - name: Rust kur
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Derleme önbelleği
+        uses: Swatinem/rust-cache@v2
+
+      - name: Oynatma araçlarını indir
+        shell: pwsh
+        run: ./scripts/setup-windows.ps1
+
+      - name: Testler
+        run: cargo test --locked
+
+      - name: Sürüm derlemesi
+        run: cargo build --release --locked
