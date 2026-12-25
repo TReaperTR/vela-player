@@ -22,7 +22,9 @@ function Get-RemoteFile([string]$url, [string]$destination) {
 }
 
 # 1) mpv (video oynatma motoru)
-if ($Force -or -not (Test-Path (Join-Path $bin 'mpv.exe'))) {
+$mpvFiles = @('mpv.exe', 'mpv.com', 'd3dcompiler_43.dll')
+$mpvMissing = $mpvFiles | Where-Object { -not (Test-Path (Join-Path $bin $_)) }
+if ($Force -or $mpvMissing.Count -gt 0) {
     $seven = Join-Path $tmp '7zr.exe'
     $mpvArchive = Join-Path $tmp 'mpv.7z'
     Get-RemoteFile $sevenUrl $seven

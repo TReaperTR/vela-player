@@ -12,9 +12,16 @@ Set-Location $root
 $version = (Select-String -Path (Join-Path $root 'Cargo.toml') -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
 if (-not $version) { $version = '1.0.0' }
 
-if (-not $SkipSetup -and -not (Test-Path (Join-Path $root 'resources\bin\mpv.exe'))) {
-    Write-Host '[Vela] Oynatma araçları indiriliyor...'
-    & (Join-Path $PSScriptRoot 'setup-windows.ps1')
+$requiredBins = @('mpv.exe', 'mpv.com', 'd3dcompiler_43.dll', 'ffmpeg.exe', 'ffprobe.exe')
+$missingBins = $requiredBins | Where-Object { -not (Test-Path (Join-Path $root "resources\bin\$_")) }
+
+if (-not $SkipSetup -and $missingBins.Count -gt 0) {
+    Write-Host "[Vela] Oynatma araçları indiriliyor (eksik: $($missingBins -join ', '))..."
+    & (Join-Path $PSScriptRoot 'setup-windows.ps1') -Force
+    $missingBins = $requiredBins | Where-Object { -not (Test-Path (Join-Path $root "resources\bin\$_")) }
+}
+if ($missingBins.Count -gt 0) {
+    throw "Gerekli araçlar eksik: resources\bin\$($missingBins -join ', resources\bin\'). İnternet bağlantısıyla scripts\setup-windows.ps1 -Force çalıştırın."
 }
 
 if (-not $SkipBuild) {
@@ -30,6 +37,8 @@ $dist = Join-Path $root 'dist\Vela'
 if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 Copy-Item $exe (Join-Path $dist 'vela.exe')
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $dist 'LICENSE.txt') -Force
+Copy-Item (Join-Path $root 'README.md') (Join-Path $dist 'README.md') -Force
 
 # Oynatma araçları (mpv, ffmpeg, ffprobe)
 $binOut = Join-Path $dist 'resources\bin'
