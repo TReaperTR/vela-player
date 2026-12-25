@@ -174,8 +174,8 @@ examples/network_smoke.rs — isteğe bağlı çevrim içi uçtan uca duman test
 powershell -ExecutionPolicy Bypass -File scripts\setup-windows.ps1
 cargo test
 ```
-- 4 birim testi (altyazı güvenlik kuralları, ayrıştırma sınır durumları, UTF-8 BOM, uzun cue)
-- 30 entegrasyon testi (Türkçe/Unicode dosya adları, dosya adı çözümleme, SRT/VTT/ASS, UTF-16/Windows-1254 kodlama, gecikme, ffprobe ayrıştırma, örnek MKV'den gerçek gömülü + yan altyazı çıkarma, koleksiyonlar, intro işaretleri ve önbellek, oynatma bitiş kararı, ayar profilleri, kayıt kurtarma, Cinemeta normalizasyonu)
+- 5 birim testi (altyazı ayrıştırma sınır durumları, adres ve yönlendirme güvenlik kuralları)
+- 31 entegrasyon testi (Türkçe/Unicode dosya adları, dosya adı çözümleme, SRT/VTT/ASS, UTF-16/Windows-1254 kodlama, gecikme, UTF-8 BOM, uzun cue, ffprobe ayrıştırma, örnek MKV'den gerçek gömülü + yan altyazı çıkarma, koleksiyonlar, aralık yılının başlangıcı, intro işaretleri ve önbellek, oynatma bitiş kararı, ayar profilleri, kayıt kurtarma, Cinemeta normalizasyonu)
 - İsteğe bağlı çevrim içi duman testi: `cargo run --example network_smoke` (Cinemeta araması/eşleştirmesi, TheIntroDB intro işareti, Stremio aynasından altyazı arama + indirme + ayrıştırma).
 
 [Vela doğrulama kayıtları](docs/EVIDENCE.md) bölümünde test, çevrim içi duman testi ve sürüm paketi kontrollerinin özetleri yer alır.

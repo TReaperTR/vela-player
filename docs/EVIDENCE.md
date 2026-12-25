@@ -5,15 +5,15 @@ Tarih: 25 Aralık 2026 · Sürüm: 1.0.0 · Ortam: Windows 11 Pro x64, AMD RX 68
 ## Otomatik testler
 
 ```text
-$ cargo test
-running 4 tests  (src/core/subtitles.rs birim testleri)                 ... 4 passed; 0 failed
-running 30 tests (tests/core_tests.rs entegrasyon testleri)             ... 30 passed; 0 failed
+$ cargo test --locked
+running 5 tests  (src/core/subtitles.rs birim testleri)                 ... 5 passed; 0 failed
+running 31 tests (tests/core_tests.rs entegrasyon testleri)             ... 31 passed; 0 failed
 running 0 tests  (doc tests)
 ```
 
-Kapsam: dosya adı çözümleme, Türkçe/Unicode adlarda güvenli yıl çıkarma, Türkçe slug, SRT/WebVTT/ASS ayrıştırma ve bozuk içerik, UTF-16/Windows-1254 kod çözme, altyazı gecikmesi (+5 sn / −1,5 sn), 30 kısa cue altında kalan uzun cue, ffprobe JSON ayrıştırma, gerçek örnek MKV'den gömülü ve yan altyazı çıkarma (ffmpeg), koleksiyon/bölüm gruplama, devam listesi, intro işaretlerinin birleştirilmesi ve önbellek, oynatma bitiş kararı (EOF-durum yarışı ve kısa videolar), büyük İ harfli bölüm adları, 6 altyazı profili + özel ayar, ayar kaydı, UTF-8 BOM toleransı, bozuk/geçersiz kodlu kayıt yedekleme, Cinemeta normalizasyonu, indirme adresi güvenlik kuralları (userinfo/özel IP/port/yönlendirme), yaygın olmayan dil kodları, örnek koleksiyon bütünlüğü.
+Kapsam: dosya adı çözümleme, Türkçe/Unicode adlarda güvenli yıl çıkarma, Türkçe slug, SRT/WebVTT/ASS ayrıştırma ve bozuk içerik, UTF-16/Windows-1254 kod çözme, altyazı gecikmesi (+5 sn / −1,5 sn), 30 kısa cue altında kalan uzun cue, ffprobe JSON ayrıştırma, gerçek örnek MKV'den gömülü ve yan altyazı çıkarma (ffmpeg), koleksiyon/bölüm gruplama, devam listesi, "2011–2019" aralığında başlangıç yılı, intro işaretlerinin birleştirilmesi ve önbellek, oynatma bitiş kararı (EOF-durum yarışı ve kısa videolar), büyük İ harfli bölüm adları, 6 altyazı profili + özel ayar, ayar kaydı, UTF-8 BOM toleransı, bozuk/geçersiz kodlu kayıt yedekleme, Cinemeta normalizasyonu, indirme adresi güvenlik kuralları (userinfo/özel IP/port), yönlendirme adımlarının HTTPS/genel ağ doğrulaması, yaygın olmayan dil kodları, örnek koleksiyon bütünlüğü.
 
-Not: GNU/MinGW bağlayıcısı yalnızca bağlantı sırasında `multiple non-default manifests` uyarısı verir (GPUI ile gömülü kaynak manifesti çakışması); işlevi etkilemez. Kod tarafında derleyici uyarısı yoktur.
+Not: GNU/MinGW bağlayıcısı yalnızca bağlantı sırasında `multiple non-default manifests` uyarısı verir (GPUI ile gömülü kaynak manifesti çakışması); işlevi etkilemez. Rust kodunda derleyici uyarısı yoktur.
 
 ## Çevrim içi uçtan uca duman testi
 
@@ -32,7 +32,7 @@ Altyazı araması: 59 aday · sağlayıcılar: ["OpenSubtitles (Stremio)"] · no
 ÇEVRİM İÇİ DUMAN TESTİ: PASS
 ```
 
-Aynı testin ayrı koşularında TheIntroDB 445–544 sn intro işaretini, OpenSubtitles (Stremio aynası) 59 Türkçe/İngilizce adayı döndürdü; indirilen Türkçe altyazı 84 cue olarak ayrıştırıldı. Bu makinedeki ağ erişimi zaman zaman koptuğu için denemeler tekrarlanmıştır; Vela başarısız ağ isteklerini 3 kez yineler ve sonuçsuzlukta panelde açık uyarı gösterir.
+Aynı testin ayrı koşularında TheIntroDB 445–544 sn intro işaretini, OpenSubtitles (Stremio aynası) 59 Türkçe/İngilizce adayı döndürdü; indirilen Türkçe altyazı 84 cue olarak ayrıştırıldı. Bu makinedeki ağ erişimi zaman zaman koptuğu için denemeler tekrarlanmıştır; Vela bağlantı kurulamadığında aynı isteği 3 kez dener (HTTP hata yanıtlarını tekrarlamaz), yönlendirmeleri adım adım doğrular ve sonuçsuzlukta panelde açık uyarı gösterir.
 
 ## Arayüz ve oynatma kontrolleri (geliştirme derlemesi)
 
@@ -49,10 +49,10 @@ Aynı testin ayrı koşularında TheIntroDB 445–544 sn intro işaretini, OpenS
 
 ```text
 cargo build --release --locked        → Finished `release` profile [optimized]
-target\release\vela.exe               → 18.6 MB
-dist\Vela-1.0.0-win64.zip             → 136.316.060 bayt (130 MB)
-SHA-256                               → C4DDCBF728E0047E8AB09384BEB634113E0A0D3F483C263BD45B8524EE37F37C
+target\release\vela.exe               → 18,6 MB
+dist\Vela-1.0.0-win64.zip             → 136.318.488 bayt (130 MB)
+SHA-256                               → B6B86A072DBA1E3F468DB424646D5B653D424B978B11B154DBBFAFB99172695D
 GitHub Release                        → https://github.com/TReaperTR/vela-player/releases/tag/v1.0.0
 ```
 
-Paketlenmiş `dist\Vela\vela.exe`, kullanıcının masaüstünden bağımsız, gizli bir Windows masaüstünde başlatılarak duman testinden geçirildi: süreç ayakta kaldı, `Vela` penceresi oluştu, 5 örnek dosyanın medya bilgileri (H.264, 2 ses, 2 altyazı, 4 bölüm) kaydedildi.
+Paketlenmiş `dist\Vela\vela.exe`, kullanıcının masaüstünden bağımsız, gizli bir Windows masaüstünde başlatılarak duman testinden geçirildi: süreç ayakta kaldı, `Vela` penceresi oluştu, 5 örnek dosyanın medya bilgileri (H.264, 2 ses, 2 altyazı, 4 bölüm) kaydedildi. Bu paket, ikinci kod incelemesindeki veri yarışı düzeltmelerinden sonra yeniden derlenip GitHub sürümüne yüklendi.
