@@ -61,29 +61,35 @@ pub fn truncate_at_release_tag(raw: &str) -> String {
 }
 
 /// Son geçerli yıl adayını döndürür (çözünürlük sayılarını yıl sanmaz).
+/// Yalnız bayt katmanında çalışır; çok baytlı UTF-8 karakterlerinin ortasından
+/// dilim almadığı için Türkçe/Unicode adlarda asla paniklemez.
 pub fn extract_year(raw: &str) -> Option<(u32, usize)> {
     let bytes = raw.as_bytes();
+    if bytes.len() < 4 {
+        return None;
+    }
+    // Birden çok aday varsa sonuncusu tercih edilir: "Blade Runner 2049 (2017)"
+    // gibi adlarda 2049 başlığın parçası, 2017 ise çıkış yılıdır.
     let mut found: Option<(u32, usize)> = None;
-    let mut i = 0;
-    while i + 4 <= bytes.len() {
-        let window = &raw[i..i + 4];
-        if window.chars().all(|c| c.is_ascii_digit()) {
-            let before_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
-            let after = bytes.get(i + 4).copied();
-            let after_ok = match after {
-                None => true,
-                Some(b) => !(b as char).is_ascii_alphanumeric() && b != b'x' && b != b'X',
-            };
-            if before_ok && after_ok {
-                if let Ok(year) = window.parse::<u32>() {
-                    if (1900..=2099).contains(&year) {
-                        found = Some((year, i));
-                    }
-                }
+    for i in 0..=bytes.len() - 4 {
+        if !bytes[i..i + 4].iter().all(u8::is_ascii_digit) {
+            continue;
+        }
+        // Yılın hemen öncesi/sonrası başka bir ASCII harf/rakam olmamalı;
+        // "1920x1080" gibi çözünürlükler x yüzünden elenir.
+        let before_ok = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
+        let after_ok = match bytes.get(i + 4) {
+            None => true,
+            Some(byte) => !byte.is_ascii_alphanumeric() && *byte != b'x' && *byte != b'X',
+        };
+        if !before_ok || !after_ok {
+            continue;
+        }
+        // Dört baytın tamamı ASCII rakam olduğundan bu dilim geçerli UTF-8 sınırındadır.
+        if let Ok(year) = raw[i..i + 4].parse::<u32>() {
+            if (1900..=2099).contains(&year) {
+                found = Some((year, i));
             }
-            i += 4;
-        } else {
-            i += 1;
         }
     }
     found

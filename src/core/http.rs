@@ -22,3 +22,14 @@ pub fn agent(timeout_secs: u64) -> ureq::Agent {
         .resolver(resolve_ipv4_first)
         .build()
 }
+
+/// Yönlendirmeleri kendisi izlemeyen ajan; her adres adım adım doğrulanır.
+pub fn agent_no_redirect(timeout_secs: u64) -> ureq::Agent {
+    ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(timeout_secs))
+        .timeout_connect(Duration::from_secs(6))
+        .redirects(0)
+        .user_agent(USER_AGENT)
+        .resolver(resolve_ipv4_first)
+        .build()
+}

@@ -299,14 +299,14 @@ pub fn active_cue_at(cues: &[SubtitleCue], media_time_ms: i64, delay_ms: i64) ->
         return None;
     }
     let end = cues.partition_point(|c| c.start_ms <= t);
+    // Başlamış tüm adaylara bak: 12'den fazla kısa cue'nun altında kalan uzun
+    // bir cue (şarkı, tabela, ekran yazısı) da doğru bulunur.
     let mut index = end;
-    let mut steps = 0;
-    while index > 0 && steps < 12 {
+    while index > 0 {
         index -= 1;
         if cues[index].end_ms > t {
             return Some(&cues[index]);
         }
-        steps += 1;
     }
     None
 }
@@ -478,7 +478,21 @@ pub fn load_embedded_subtitle(store: &Store, data_dir: &Path, ffmpeg_path: &str,
         return Err(track.reason.clone().unwrap_or_else(|| "Bu gömülü altyazı kullanılamıyor.".into()));
     }
     let cache_dir = data_dir.join("cache").join("subtitles");
-    let cache_path = cache_dir.join(format!("{}-s{}.srt", media_file.id, stream_index));
+    // Önbellek adı kaynak dosyanın boyutu ve değişim zamanıyla damgalanır; aynı
+    // yoldaki video değişirse eski altyazı gösterilmez.
+    let stamp = fs::metadata(&media_file.file_path)
+        .ok()
+        .map(|meta| {
+            let mtime = meta
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|duration| duration.as_secs())
+                .unwrap_or(0);
+            format!("{}-{}", meta.len(), mtime)
+        })
+        .unwrap_or_else(|| format!("{}-0", media_file.size_bytes));
+    let cache_path = cache_dir.join(format!("{}-s{}-{}.srt", media_file.id, stream_index, stamp));
     let content = match fs::read(&cache_path).ok().map(|b| decode_subtitle_bytes(&b)).filter(|c| !c.trim().is_empty()) {
         Some(cached) => cached,
         None => {
@@ -589,12 +603,16 @@ pub fn persist_installed_subtitle(
     })
 }
 
-pub fn import_subtitle_file(
-    store: &mut Store,
-    data_dir: &Path,
-    media_file: &MediaFile,
-    source_path: &Path,
-) -> Result<LoadedSubtitle, String> {
+pub struct ImportedSubtitleFile {
+    pub content: String,
+    pub language: String,
+    pub label: String,
+    pub file_name: String,
+}
+
+/// Seçilen altyazı dosyasını okur, kodunu çözer ve dilini kestirir; diske yazmaz.
+/// Böylece ağır dosya işi arayüz iş parçacığını meşgul etmeden yapılabilir.
+pub fn read_imported_subtitle_file(source_path: &Path) -> Result<ImportedSubtitleFile, String> {
     let bytes = fs::read(source_path).map_err(|e| format!("Altyazı dosyası okunamadı: {e}"))?;
     if bytes.len() > MAX_SUBTITLE_BYTES {
         return Err("Altyazı dosyası çok büyük.".into());
@@ -603,12 +621,38 @@ pub fn import_subtitle_file(
     if content.trim().is_empty() {
         return Err("Seçilen altyazı dosyası boş.".into());
     }
-    let file_name = source_path.file_name().and_then(|n| n.to_str()).unwrap_or("altyazi.srt");
-    let stem = stem_of(file_name);
-    let tokens: Vec<&str> = stem.split(|c: char| !c.is_alphanumeric()).filter(|t| !t.is_empty()).collect();
+    let file_name = source_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("altyazi.srt")
+        .to_string();
+    let tokens: Vec<&str> = stem_of(&file_name)
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|t| !t.is_empty())
+        .collect();
     let (language, _, _) = detect_language_tokens(&tokens);
     let label = format!("{} · {}", language_label(&language), file_name);
-    persist_installed_subtitle(store, data_dir, media_file, &label, &language, &content, "file", Some("local"), Some(file_name))
+    Ok(ImportedSubtitleFile { content, language, label, file_name })
+}
+
+pub fn import_subtitle_file(
+    store: &mut Store,
+    data_dir: &Path,
+    media_file: &MediaFile,
+    source_path: &Path,
+) -> Result<LoadedSubtitle, String> {
+    let file = read_imported_subtitle_file(source_path)?;
+    persist_installed_subtitle(
+        store,
+        data_dir,
+        media_file,
+        &file.label,
+        &file.language,
+        &file.content,
+        "file",
+        Some("local"),
+        Some(&file.file_name),
+    )
 }
 
 pub fn delete_installed_subtitle(store: &mut Store, data_dir: &Path, installed_id: &str) -> bool {
@@ -685,22 +729,41 @@ fn http_json(method: &str, url: &str, headers: &[(&str, &str)], body: Option<&Va
 }
 
 fn http_bytes_once(url: &str) -> Result<Vec<u8>, String> {
-    match agent().get(url).call() {
-        Ok(response) => {
-            let mut bytes = Vec::new();
-            response
-                .into_reader()
-                .take((MAX_SUBTITLE_BYTES + 1) as u64)
-                .read_to_end(&mut bytes)
-                .map_err(|e| format!("Altyazı indirilemedi: {e}"))?;
-            if bytes.len() > MAX_SUBTITLE_BYTES {
-                return Err("Altyazı dosyası çok büyük.".into());
+    let mut current = url.to_string();
+    for _hop in 0..4 {
+        let response = match crate::core::http::agent_no_redirect(22).get(&current).call() {
+            Ok(response) => response,
+            Err(ureq::Error::Status(code, _)) => return Err(format!("Altyazı indirilemedi ({code}).")),
+            Err(ureq::Error::Transport(error)) => return Err(format!("Altyazı indirilemedi: {error}")),
+        };
+        let status = response.status();
+        if (300..400).contains(&status) {
+            let location = response
+                .header("location")
+                .ok_or_else(|| "Altyazı yönlendirmesi hedef adres belirtmiyor.".to_string())?;
+            let base = url::Url::parse(&current).map_err(|_| "Altyazı adresi geçersiz.".to_string())?;
+            let next = base.join(location).map_err(|_| "Altyazı yönlendirmesi geçersiz.".to_string())?;
+            if !is_safe_https_url(next.as_str()) {
+                return Err("Altyazı yönlendirmesi güvenli bulunmadı.".into());
             }
-            Ok(bytes)
+            current = next.to_string();
+            continue;
         }
-        Err(ureq::Error::Status(code, _)) => Err(format!("Altyazı indirilemedi ({code}).")),
-        Err(ureq::Error::Transport(error)) => Err(format!("Altyazı indirilemedi: {error}")),
+        if !(200..300).contains(&status) {
+            return Err(format!("Altyazı indirilemedi ({status})."));
+        }
+        let mut bytes = Vec::new();
+        response
+            .into_reader()
+            .take((MAX_SUBTITLE_BYTES + 1) as u64)
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("Altyazı indirilemedi: {e}"))?;
+        if bytes.len() > MAX_SUBTITLE_BYTES {
+            return Err("Altyazı dosyası çok büyük.".into());
+        }
+        return Ok(bytes);
     }
+    Err("Altyazı adresi çok fazla yönlendirme yaptı.".into())
 }
 
 fn http_bytes(url: &str) -> Result<Vec<u8>, String> {
@@ -718,41 +781,75 @@ fn http_bytes(url: &str) -> Result<Vec<u8>, String> {
     last
 }
 
-fn is_allowed_stremio_url(raw: &str) -> bool {
-    let rest = match raw.strip_prefix("https://") {
-        Some(r) => r,
-        None => return false,
-    };
-    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
-    let host = host.split(':').next().unwrap_or("").to_lowercase();
-    (host == "strem.io" || host.ends_with(".strem.io")) && path.contains("/download/")
-}
-
-fn is_safe_https_url(raw: &str) -> bool {
-    let rest = match raw.strip_prefix("https://") {
-        Some(r) => r,
-        None => return false,
-    };
-    let (host, _) = rest.split_once('/').unwrap_or((rest, ""));
-    let host = host.split(':').next().unwrap_or("").to_lowercase();
-    if host.is_empty() || host == "localhost" || host.ends_with(".local") || !host.contains('.') {
-        return false;
+/// HTTPS + gömülü kullanıcı adı/parola yok + standart dışı port yok.
+fn clean_https_url(raw: &str) -> Option<url::Url> {
+    let url = url::Url::parse(raw.trim()).ok()?;
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+        return None;
     }
-    if host.starts_with("127.") || host.starts_with("10.") || host.starts_with("192.168.") || host.starts_with("169.254.") || host.starts_with("0.") {
-        return false;
-    }
-    if let Some(octets) = host.split('.').collect::<Vec<_>>().windows(2).next() {
-        let _ = octets;
-    }
-    let ip: Vec<&str> = host.split('.').collect();
-    if ip.len() == 4 && ip[0] == "172" {
-        if let Ok(second) = ip[1].parse::<u32>() {
-            if (16..=31).contains(&second) {
-                return false;
-            }
+    if let Some(port) = url.port() {
+        if port != 443 {
+            return None;
         }
     }
-    true
+    Some(url)
+}
+
+fn is_allowed_stremio_url(raw: &str) -> bool {
+    let Some(url) = clean_https_url(raw) else { return false };
+    let Some(host) = url.host_str() else { return false };
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    (host == "strem.io" || host.ends_with(".strem.io")) && url.path().contains("/download/")
+}
+
+fn is_private_ip(ip: std::net::IpAddr) -> bool {
+    use std::net::IpAddr;
+    match ip {
+        IpAddr::V4(v4) => {
+            let octets = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+                || octets[0] == 0
+                || (octets[0] == 100 && (octets[1] & 0xc0) == 64) // 100.64.0.0/10
+                || (octets[0] == 192 && octets[1] == 0 && (octets[2] == 0 || octets[2] == 2))
+                || (octets[0] == 198 && (octets[1] == 18 || octets[1] == 19))
+                || (octets[0] == 203 && octets[1] == 0 && octets[2] == 113)
+        }
+        IpAddr::V6(v6) => {
+            let first = v6.segments()[0];
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || (first & 0xfe00) == 0xfc00 // benzersiz yerel (ULA)
+                || (first & 0xffc0) == 0xfe80 // bağlantı-yerel
+                || v6.to_ipv4_mapped().map(|v4| is_private_ip(IpAddr::V4(v4))).unwrap_or(false)
+        }
+    }
+}
+
+/// İndirme bağlantısı yalnızca açık HTTPS adresi olabilir; özel ağ, geri döngü
+/// ve kimlik bilgisi içeren adresler reddedilir.
+fn is_safe_https_url(raw: &str) -> bool {
+    let Some(url) = clean_https_url(raw) else { return false };
+    let Some(host) = url.host_str() else { return false };
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        return !is_private_ip(ip);
+    }
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    if host.is_empty()
+        || host == "localhost"
+        || host.ends_with(".localhost")
+        || host.ends_with(".local")
+        || host.ends_with(".internal")
+        || !host.contains('.')
+    {
+        return false;
+    }
+    host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
 }
 
 fn priority_index(language: &str, priority: &[String]) -> usize {
@@ -962,7 +1059,13 @@ pub fn search_subtitles(
     response
 }
 
-pub fn download_and_install_subtitle(store: &mut Store, data_dir: &Path, media_file: &MediaFile, candidate: &SubtitleCandidate) -> Result<LoadedSubtitle, String> {
+pub struct DownloadedSubtitle {
+    pub content: String,
+}
+
+/// Altyazıyı ağdan indirir ve doğrular; kayıt defterine dokunmaz. Ağ işi arka
+/// planda yapılır, kurulum canlı kayıt üzerinde arayüz iş parçacığında tamamlanır.
+pub fn download_subtitle_content(api_key: &str, candidate: &SubtitleCandidate) -> Result<DownloadedSubtitle, String> {
     let bytes: Vec<u8> = if candidate.provider == "stremio" {
         let url = candidate.url.as_deref().unwrap_or("");
         if !is_allowed_stremio_url(url) {
@@ -970,13 +1073,13 @@ pub fn download_and_install_subtitle(store: &mut Store, data_dir: &Path, media_f
         }
         http_bytes(url)?
     } else if candidate.provider == "opensubtitles" {
-        let key = store.data.settings.effective_api_key();
+        let key = api_key.trim();
         if key.is_empty() {
             return Err("OpenSubtitles API anahtarı tanımlı değil.".into());
         }
         let file_id = candidate.file_id.ok_or_else(|| "Altyazı kimliği geçersiz.".to_string())?;
         let body = json!({ "file_id": file_id });
-        let payload = match http_json("POST", &format!("{OPENSUBTITLES_BASE}/download"), &[("Accept", "application/json"), ("Content-Type", "application/json"), ("Api-Key", &key)], Some(&body)) {
+        let payload = match http_json("POST", &format!("{OPENSUBTITLES_BASE}/download"), &[("Accept", "application/json"), ("Content-Type", "application/json"), ("Api-Key", key)], Some(&body)) {
             HttpOutcome::Ok(value) => value,
             HttpOutcome::Status(401 | 403) => return Err("OpenSubtitles indirme izni vermedi. API anahtarınızı ve günlük indirme hakkınızı kontrol edin.".into()),
             HttpOutcome::Status(code) => return Err(format!("OpenSubtitles indirme isteğini reddetti ({code}).")),
@@ -994,19 +1097,29 @@ pub fn download_and_install_subtitle(store: &mut Store, data_dir: &Path, media_f
     if content.trim().is_empty() || !looks_like_subtitle(&content) {
         return Err("İndirilen dosya geçerli bir altyazı gibi görünmüyor.".into());
     }
+    Ok(DownloadedSubtitle { content })
+}
+
+pub fn downloaded_subtitle_label(candidate: &SubtitleCandidate) -> String {
     let short: String = if candidate.title.chars().count() > 46 {
         format!("{}…", candidate.title.chars().take(45).collect::<String>())
     } else {
         candidate.title.clone()
     };
-    let label = format!("{} · {}", language_label(&candidate.language), short);
+    format!("{} · {}", language_label(&candidate.language), short)
+}
+
+pub fn download_and_install_subtitle(store: &mut Store, data_dir: &Path, media_file: &MediaFile, candidate: &SubtitleCandidate) -> Result<LoadedSubtitle, String> {
+    let key = store.data.settings.effective_api_key();
+    let downloaded = download_subtitle_content(&key, candidate)?;
+    let label = downloaded_subtitle_label(candidate);
     persist_installed_subtitle(
         store,
         data_dir,
         media_file,
         &label,
         &candidate.language,
-        &content,
+        &downloaded.content,
         "download",
         Some(&candidate.provider),
         Some(&candidate.title),
@@ -1039,6 +1152,11 @@ mod tests {
         assert!(!is_allowed_stremio_url("https://evil.example/download/x"));
         assert!(!is_allowed_stremio_url("https://subs5.strem.io/other/x"));
         assert!(!is_allowed_stremio_url("file:///C:/Windows/win.ini"));
+        // Kullanıcı adı/parola (userinfo) hilesiyle alan adı taklidi reddedilmeli.
+        assert!(!is_allowed_stremio_url("https://subs5.strem.io:443@evil.example/en/download/x"));
+        assert!(!is_allowed_stremio_url("https://user:pass@subs5.strem.io/en/download/x"));
+        assert!(!is_allowed_stremio_url("https://subs5.strem.io:8443/en/download/x"));
+        assert!(!is_allowed_stremio_url("https://subs5.strem.io%40evil.example/en/download/x"));
     }
 
     #[test]
@@ -1052,6 +1170,15 @@ mod tests {
         assert!(!is_safe_https_url("https://172.16.5.4/x"));
         assert!(!is_safe_https_url("https://10.0.0.1/x"));
         assert!(!is_safe_https_url("https://printer.local/x"));
+        // userinfo ile gerçek hedefi gizleme ve IPv6 özel adresleri reddedilmeli.
+        assert!(!is_safe_https_url("https://dl.opensubtitles.com@127.0.0.1/x"));
+        assert!(!is_safe_https_url("https://user:pass@dl.opensubtitles.com/x"));
+        assert!(!is_safe_https_url("https://[::1]/x"));
+        assert!(!is_safe_https_url("https://[::ffff:127.0.0.1]/x"));
+        assert!(!is_safe_https_url("https://[fd00::1]/x"));
+        assert!(!is_safe_https_url("https://169.254.169.254/latest/meta-data"));
+        assert!(!is_safe_https_url("https://dl.opensubtitles.com:8443/x"));
+        assert!(is_safe_https_url("https://dl.opensubtitles.com:443/x"));
     }
 
     #[test]

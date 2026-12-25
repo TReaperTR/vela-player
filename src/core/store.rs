@@ -133,20 +133,36 @@ impl Store {
     }
 
     fn load(path: &Path) -> StoreData {
-        match fs::read_to_string(path) {
-            Ok(text) => match serde_json::from_str::<StoreData>(text.trim_start_matches('\u{feff}')) {
-                Ok(mut data) => {
-                    data.settings.subtitles = clamp_subtitle_style(data.settings.subtitles);
-                    data
-                }
+        if !path.exists() {
+            return StoreData::default();
+        }
+        let backup_on_failure = |reason: &str| {
+            let backup = path.with_extension(format!("corrupt-{}.json", crate::core::models::unix_now()));
+            let _ = fs::copy(path, &backup);
+            eprintln!("[Vela] Kayıt dosyası okunamadı ({reason}), yeni kütüphane kuruluyor. Yedek: {}", backup.display());
+        };
+        let text = match fs::read(path) {
+            Ok(bytes) => match String::from_utf8(bytes) {
+                Ok(text) => text,
                 Err(error) => {
-                    let backup = path.with_extension(format!("corrupt-{}.json", crate::core::models::unix_now()));
-                    let _ = fs::copy(path, backup);
-                    eprintln!("[Vela] Kayıt dosyası okunamadı, yeni kütüphane kuruluyor: {error}");
-                    StoreData::default()
+                    backup_on_failure(&format!("geçersiz kodlama: {error}"));
+                    return StoreData::default();
                 }
             },
-            Err(_) => StoreData::default(),
+            Err(error) => {
+                backup_on_failure(&format!("dosya okunamadı: {error}"));
+                return StoreData::default();
+            }
+        };
+        match serde_json::from_str::<StoreData>(text.trim_start_matches('\u{feff}')) {
+            Ok(mut data) => {
+                data.settings.subtitles = clamp_subtitle_style(data.settings.subtitles);
+                data
+            }
+            Err(error) => {
+                backup_on_failure(&format!("bozuk JSON: {error}"));
+                StoreData::default()
+            }
         }
     }
 

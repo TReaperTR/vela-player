@@ -55,6 +55,41 @@ fn language_name(code: &str) -> Option<&'static str> {
         "vi" => "Vietnamca",
         "th" => "Tayca",
         "la" => "Latince",
+        "bn" => "Bengalce",
+        "lv" => "Letonca",
+        "lt" => "Litvanca",
+        "ml" => "Malayalamca",
+        "ta" => "Tamilce",
+        "te" => "Teluguca",
+        "ur" => "Urduca",
+        "pa" => "Pencapça",
+        "gu" => "Gujaratice",
+        "mr" => "Marathice",
+        "kn" => "Kannadaca",
+        "sq" => "Arnavutça",
+        "hy" => "Ermenice",
+        "ka" => "Gürcüce",
+        "kk" => "Kazakça",
+        "mk" => "Makedonca",
+        "bs" => "Boşnakça",
+        "is" => "İzlandaca",
+        "ms" => "Malayca",
+        "tl" => "Tagalogca",
+        "sw" => "Svahilice",
+        "af" => "Afrikanca",
+        "am" => "Amharca",
+        "ne" => "Nepalce",
+        "si" => "Sinhala",
+        "km" => "Kmerce",
+        "lo" => "Laoca",
+        "my" => "Birmanca",
+        "mn" => "Moğolca",
+        "az" => "Azerice",
+        "be" => "Belarusça",
+        "uz" => "Özbekçe",
+        "ky" => "Kırgızca",
+        "tg" => "Tacikçe",
+        "tk" => "Türkmence",
         _ => return None,
     })
 }
@@ -97,6 +132,41 @@ fn alias(code: &str) -> Option<&'static str> {
         "vie" | "vietnamese" => "vi",
         "tha" | "thai" => "th",
         "lat" | "mni" => "la",
+        "ben" | "bengali" | "bangla" => "bn",
+        "lav" | "latvian" => "lv",
+        "lit" | "lithuanian" => "lt",
+        "mal" | "malayalam" => "ml",
+        "tam" | "tamil" => "ta",
+        "tel" | "telugu" => "te",
+        "urd" | "urdu" => "ur",
+        "pan" | "punjabi" => "pa",
+        "guj" | "gujarati" => "gu",
+        "mar" | "marathi" => "mr",
+        "kan" | "kannada" => "kn",
+        "alb" | "sqi" | "albanian" => "sq",
+        "arm" | "hye" | "armenian" => "hy",
+        "geo" | "kat" | "georgian" => "ka",
+        "kaz" | "kazakh" => "kk",
+        "mkd" | "mac" | "macedonian" => "mk",
+        "bos" | "bosnian" => "bs",
+        "ice" | "isl" | "icelandic" => "is",
+        "may" | "msa" | "malay" => "ms",
+        "tgl" | "tagalog" | "fil" | "filipino" => "tl",
+        "swa" | "swahili" => "sw",
+        "afr" | "afrikaans" => "af",
+        "amh" | "amharic" => "am",
+        "nep" | "nepali" => "ne",
+        "sin" | "sinhala" => "si",
+        "khm" | "khmer" => "km",
+        "lao" => "lo",
+        "bur" | "mya" | "burmese" => "my",
+        "mon" | "mongolian" => "mn",
+        "aze" | "azerbaijani" => "az",
+        "bel" | "belarusian" => "be",
+        "uzb" | "uzbek" => "uz",
+        "kir" | "kyrgyz" => "ky",
+        "tgk" | "tajik" => "tg",
+        "tuk" | "turkmen" => "tk",
         _ => return None,
     })
 }
@@ -117,7 +187,13 @@ pub fn normalize_language_code(input: &str) -> String {
     if language_name(base).is_some() {
         return base.into();
     }
-    base.chars().take(2).collect()
+    // Tanınmayan kodu ilk iki harfe kırpmak yanlış dile eşlemeye yol açar
+    // (ör. "ben" Bengalce iken "be" Belarusça olur); olduğu gibi korunur.
+    if base.is_empty() {
+        "und".into()
+    } else {
+        base.to_string()
+    }
 }
 
 pub fn language_label(code: &str) -> String {

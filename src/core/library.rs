@@ -411,22 +411,7 @@ fn hash_id(id: &str) -> usize {
 }
 
 fn year_from_release(release: Option<&str>) -> Option<String> {
-    let text = release?;
-    let bytes = text.as_bytes();
-    let mut i = 0;
-    while i + 4 <= bytes.len() {
-        let w = &text[i..i + 4];
-        if w.chars().all(|c| c.is_ascii_digit()) {
-            if let Ok(y) = w.parse::<u32>() {
-                if (1900..=2099).contains(&y) {
-                    return Some(y.to_string());
-                }
-            }
-        }
-        let ch = text[i..].chars().next()?;
-        i += ch.len_utf8();
-    }
-    None
+    crate::core::filename::extract_year(release?).map(|(year, _)| year.to_string())
 }
 
 pub fn progress_percent(progress: Option<&WatchProgress>, duration_ms: i64) -> f32 {

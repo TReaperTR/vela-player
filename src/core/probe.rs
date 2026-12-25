@@ -43,13 +43,33 @@ fn disposition(stream: &Value, key: &str) -> i64 {
 }
 
 pub fn classify_chapter_title(title: &str) -> &'static str {
-    let lower = title.to_lowercase();
-    let has = |keys: &[&str]| keys.iter().any(|k| lower.contains(k));
+    // Unicode küçük harfe çevirirken Türkçe büyük I/İ ve aksanlar farklı davranır
+    // ("AÇILIŞ" → "açiliş", "İntro" → "i̇ntro"). Bu yüzden hem küçük harfli hem
+    // de aksanları sadeleştirilmiş (ASCII) biçime bakılır.
+    let lower = title.to_lowercase().replace('\u{307}', "");
+    let folded: String = lower
+        .chars()
+        .map(|c| match c {
+            'ç' => 'c',
+            'ğ' => 'g',
+            'ı' | 'i' | 'İ' | 'I' => 'i',
+            'ö' => 'o',
+            'ş' => 's',
+            'ü' => 'u',
+            'â' | 'á' | 'à' => 'a',
+            'é' | 'è' => 'e',
+            other => other,
+        })
+        .collect();
+    let has = |keys: &[&str]| keys.iter().any(|k| lower.contains(k) || folded.contains(k));
     if has(&["opening", "intro", "açılış", "acilis", "jenerik", "giriş", "giris", "title sequence", "opening credits"]) {
         return "intro";
     }
     if has(&["end credits", "closing credits", "kapanış", "kapanis", "kredi", "outro"])
-        || lower.split_whitespace().any(|w| w.trim_matches(|c: char| !c.is_alphanumeric()) == "credits")
+        || lower
+            .split_whitespace()
+            .chain(folded.split_whitespace())
+            .any(|w| w.trim_matches(|c: char| !c.is_alphanumeric()) == "credits")
     {
         return "credits";
     }

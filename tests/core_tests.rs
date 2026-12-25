@@ -544,3 +544,121 @@ fn intro_resolution_uses_local_chapters_then_fresh_cache() {
     assert_eq!(credits.source, "chapters");
     fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn turkish_and_unicode_file_names_never_panic_and_parse_correctly() {
+    // Eski sürümde çok baytlı karakterin ortasında dilimleme paniğe yol açıyordu.
+    let cases = [
+        "Gece.Yarısı.Hattı.2024.1080p.WEB-DL.mkv",
+        "Ağaçların.Altında.2021.Türkçe.Dublaj.mkv",
+        "Şarkılar.ve.Gözyaşları.2019.mkv",
+        "Çok.Özel.Bir.Film.2022.mkv",
+    ];
+    for name in cases {
+        let parsed = parse_media_file_name(name, None);
+        assert_eq!(parsed.kind, MediaKind::Movie, "{name}");
+        assert!(parsed.year.is_some(), "{name} için yıl bulunmalı");
+        assert!(!parsed.title.is_empty());
+    }
+    let gece = parse_media_file_name("Gece.Yarısı.Hattı.2024.1080p.WEB-DL.mkv", None);
+    assert_eq!(gece.title, "Gece Yarısı Hattı");
+    assert_eq!(gece.year, Some(2024));
+    assert_eq!(extract_year("Ağaçların Altında 2021"), Some((2021, "Ağaçların Altında ".len())));
+    assert_eq!(extract_year("1920x1080 çözünürlük"), None);
+    assert_eq!(extract_year("şşşşşş"), None);
+}
+
+#[test]
+fn collection_year_from_turkish_release_info_does_not_panic() {
+    let mut data = StoreData::default();
+    data.files.push(MediaFile {
+        id: "m".into(),
+        file_name: "Film.mkv".into(),
+        parsed_title: "Film".into(),
+        kind: MediaKind::Movie,
+        collection_id: "movie:film".into(),
+        added_at: 1,
+        ..Default::default()
+    });
+    data.matches.insert(
+        "movie:film".into(),
+        MetadataMatch {
+            provider: "cinemeta".into(),
+            id: "tt0000002".into(),
+            media_type: "movie".into(),
+            name: "Film".into(),
+            release_info: Some("1. Bölüm 2024 · Özel Gösterim".into()),
+            ..Default::default()
+        },
+    );
+    let collections = build_collections(&data);
+    assert_eq!(collections[0].year.as_deref(), Some("2024"));
+}
+
+#[test]
+fn invalid_utf8_store_is_backed_up_instead_of_overwritten() {
+    let dir = temp_dir("badutf8");
+    let bad = [0xFF, 0xFE, 0x00, 0xD8, 0x41, 0x00];
+    fs::write(dir.join("vela-data.json"), bad).unwrap();
+    let store = Store::open(&dir);
+    assert!(store.data.files.is_empty());
+    let backups: Vec<_> = fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().contains("corrupt"))
+        .collect();
+    assert_eq!(backups.len(), 1);
+    assert_eq!(fs::read(backups[0].path()).unwrap(), bad, "bozuk dosyanın aynısı yedeklenmeli");
+    fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn long_subtitle_cue_survives_many_short_cues_starting_after_it() {
+    let mut cues = vec![SubtitleCue { start_ms: 0, end_ms: 120_000, text: "Uzun şarkı sözü".into() }];
+    for i in 1..=30 {
+        cues.push(SubtitleCue { start_ms: i * 2_000, end_ms: i * 2_000 + 1_200, text: format!("kısa {i}") });
+    }
+    cues.sort_by_key(|c| c.start_ms);
+    let active = active_cue_at(&cues, 70_000, 0).expect("uzun cue hâlâ görünür olmalı");
+    assert_eq!(active.text, "Uzun şarkı sözü");
+    // Gecikme de uzun cue üzerinde doğru kaydırır.
+    assert!(active_cue_at(&cues, 123_000, 5000).is_some());
+}
+
+#[test]
+fn playback_finish_logic_handles_pause_before_eof_and_short_files() {
+    use vela::core::playback::should_finish_playback;
+    // mpv önce pause=true sonra eof=true bildirse bile bitiş görülmeli:
+    assert!(should_finish_playback(true, false, false, false, true, 90_000, 91_821));
+    // Oynatırken son 360 ms içinde bitir.
+    assert!(should_finish_playback(false, true, false, false, true, 10_000, 9_700));
+    // Kullanıcı son 360 ms içinde duraklattıysa hemen bitirme.
+    assert!(!should_finish_playback(false, false, false, false, true, 10_000, 9_800));
+    // 1,5 saniyeden kısa video yalnızca EOF ile biter.
+    assert!(!should_finish_playback(false, true, false, false, true, 1_200, 1_190));
+    assert!(should_finish_playback(true, false, false, false, true, 1_200, 1_200));
+    // Hata, zaten bitmişlik veya bekleme süresi bitişi engeller.
+    assert!(!should_finish_playback(true, false, true, false, true, 10_000, 10_000));
+    assert!(!should_finish_playback(true, false, false, true, true, 10_000, 10_000));
+    assert!(!should_finish_playback(true, false, false, false, false, 10_000, 10_000));
+}
+
+#[test]
+fn chapter_classifier_handles_capital_i_with_dot() {
+    assert_eq!(classify_chapter_title("İntro"), "intro");
+    assert_eq!(classify_chapter_title("GİRİŞ"), "intro");
+    assert_eq!(classify_chapter_title("AÇILIŞ"), "intro");
+    assert_eq!(classify_chapter_title("KAPANIŞ"), "credits");
+}
+
+#[test]
+fn uncommon_language_codes_are_not_mislabeled() {
+    assert_eq!(normalize_language_code("ben"), "bn");
+    assert_eq!(language_label("ben"), "Bengalce");
+    assert_eq!(normalize_language_code("lav"), "lv");
+    assert_eq!(language_label("lav"), "Letonca");
+    assert_eq!(normalize_language_code("mal"), "ml");
+    assert_eq!(normalize_language_code("xyz"), "xyz");
+    assert_eq!(language_label("xyz"), "XYZ");
+    assert_eq!(normalize_language_code("tr-TR"), "tr");
+}

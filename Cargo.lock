@@ -4992,6 +4992,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "ureq",
+ "url",
  "uuid",
  "windows 0.62.2",
 ]

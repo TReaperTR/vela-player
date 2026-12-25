@@ -6,6 +6,7 @@ pub mod metadata;
 pub mod models;
 pub mod mpv;
 pub mod picker;
+pub mod playback;
 pub mod probe;
 pub mod store;
 pub mod subtitle_styles;
