@@ -1,0 +1,27 @@
+1
+00:00:00,900 --> 00:00:04,400
+[soft wind]
+
+2
+00:00:05,200 --> 00:00:08,300
+— Signal is rising. Can you hear it?
+
+3
+00:00:27,000 --> 00:00:30,800
+After eight years, the lost satellite finally replied.
+
+4
+00:00:31,800 --> 00:00:35,200
+The entire message is a single line: “Do not open the door.”
+
+5
+00:00:48,000 --> 00:00:52,000
+But the door had already been opened.
+
+6
+00:01:06,000 --> 00:01:09,500
+The aurora traces coordinates across the sky.
+
+7
+00:01:11,000 --> 00:01:14,500
+— Tomorrow night, same hour. Tell no one.

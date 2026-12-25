@@ -1,0 +1,144 @@
+{
+  "matches": {
+    "series:aurora-protokolu": {
+      "provider": "local",
+      "id": "local:aurora-protokolu",
+      "type": "series",
+      "name": "Aurora Protokolü",
+      "description": "Kuzey ışıklarının altındaki bir araştırma istasyonu, sekiz yıl önce kaybolan uydudan gelen şifreli bir sinyal yakalar. Ekip, auroranın içinde açılan kapıyı araladığında gökyüzünün sakladığı sırla yüzleşir.",
+      "poster": "local:aurora-poster.svg",
+      "background": "local:aurora-backdrop.svg",
+      "releaseInfo": "2026",
+      "imdbRating": "8.7",
+      "genres": [
+        "Bilim Kurgu",
+        "Gerilim"
+      ],
+      "cast": [
+        "Derin Aksoy",
+        "Mert Kaan",
+        "Elif Yıldız"
+      ],
+      "episodes": {
+        "1:1": {
+          "name": "Sinyal",
+          "overview": "İstasyonun telsizi, yıllar önce kaybolan bir uydudan gelen ilk sinyali yakalar.",
+          "thumbnail": "local:aurora-e1.svg"
+        },
+        "1:2": {
+          "name": "Kutup Fırtınası",
+          "overview": "Ekip, auroranın içinde ikinci bir kapı aralar.",
+          "thumbnail": "local:aurora-e2.svg"
+        }
+      }
+    },
+    "movie:cam-deniz-2025": {
+      "provider": "local",
+      "id": "local:cam-deniz",
+      "type": "movie",
+      "name": "Cam Deniz",
+      "description": "Sakin bir Ege kasabasında, cam ustasının kaybolan kızı ve denizin altında parlayan bir sır. Her dalga bir parçayı geri getirirken, kasabanın en eski yalanı da yüzeye çıkar.",
+      "poster": "local:cam-poster.svg",
+      "background": "local:cam-backdrop.svg",
+      "releaseInfo": "2025",
+      "imdbRating": "8.1",
+      "genres": [
+        "Dram",
+        "Gizem"
+      ],
+      "cast": [
+        "Selin Deniz",
+        "Kaan Aksu",
+        "Meryem Işık"
+      ]
+    },
+    "movie:gece-yarisi-hatti-2024": {
+      "provider": "local",
+      "id": "local:gece-yarisi-hatti",
+      "type": "movie",
+      "name": "Gece Yarısı Hattı",
+      "description": "Son treni kaçıran bir gazeteci, istasyon saatinin 00:00’ı gösterdiği anda kendisini bekleyen bileti bulur. Bu hatta hiçbir tren durmaz; ama her bilet birini geri getirir.",
+      "poster": "local:gece-poster.svg",
+      "background": "local:gece-backdrop.svg",
+      "releaseInfo": "2024",
+      "imdbRating": "7.9",
+      "genres": [
+        "Suç",
+        "Gerilim"
+      ],
+      "cast": [
+        "Arda Tunç",
+        "Nehir Kaya",
+        "Bora Erdem"
+      ]
+    },
+    "series:kutuplar": {
+      "provider": "local",
+      "id": "local:kutuplar",
+      "type": "series",
+      "name": "Kutuplar",
+      "description": "Dünyanın en büyük tatlı su deposunun altında duyulan gizemli sesin peşine düşen bir araştırma ekibi, buzulun binlerce yıllık hafızasını çözmeye çalışıyor.",
+      "poster": "local:kutuplar-poster.svg",
+      "background": "local:kutuplar-backdrop.svg",
+      "releaseInfo": "2025",
+      "imdbRating": "8.4",
+      "genres": [
+        "Belgesel",
+        "Doğa"
+      ],
+      "cast": [
+        "Anlatıcı: Deniz Erkan"
+      ],
+      "episodes": {
+        "1:1": {
+          "name": "Buzun Altındaki Ses",
+          "overview": "Buzulun derinliklerinden gelen ritmik ses, araştırmacıları beklenmedik bir keşfe götürür.",
+          "thumbnail": "local:kutuplar-e1.svg"
+        }
+      }
+    }
+  },
+  "files": [
+    {
+      "relativePath": "aurora/Aurora.Protokolu.S01E01.1080p.WEB-DL.x264-Vela.mkv",
+      "collectionId": "series:aurora-protokolu",
+      "parsedTitle": "Aurora Protokolü",
+      "kind": "episode",
+      "season": 1,
+      "episode": 1,
+      "year": 2026
+    },
+    {
+      "relativePath": "aurora/Aurora.Protokolu.S01E02.1080p.WEB-DL.x264-Vela.mkv",
+      "collectionId": "series:aurora-protokolu",
+      "parsedTitle": "Aurora Protokolü",
+      "kind": "episode",
+      "season": 1,
+      "episode": 2,
+      "year": 2026
+    },
+    {
+      "relativePath": "cam-deniz/Cam.Deniz.2025.1080p.BluRay.x264-Vela.mkv",
+      "collectionId": "movie:cam-deniz-2025",
+      "parsedTitle": "Cam Deniz",
+      "kind": "movie",
+      "year": 2025
+    },
+    {
+      "relativePath": "gece-yarisi-hatti/Gece.Yarisi.Hatti.2024.1080p.WEB-DL.x264-Vela.mkv",
+      "collectionId": "movie:gece-yarisi-hatti-2024",
+      "parsedTitle": "Gece Yarısı Hattı",
+      "kind": "movie",
+      "year": 2024
+    },
+    {
+      "relativePath": "kutuplar/Kutuplar.S01E01.Buzun.Altindaki.Ses.1080p.WEB-DL.x264-Vela.mkv",
+      "collectionId": "series:kutuplar",
+      "parsedTitle": "Kutuplar",
+      "kind": "episode",
+      "season": 1,
+      "episode": 1,
+      "year": 2025
+    }
+  ]
+}

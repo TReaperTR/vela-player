@@ -1,0 +1,67 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#06050D"/><stop offset="0.52" stop-color="#151027"/><stop offset="1" stop-color="#090811"/>
+    </linearGradient>
+    <radialGradient id="neon" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FF6A4D" stop-opacity="0.55"/><stop offset="1" stop-color="#FF6A4D" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="neonC" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#66E6E0" stop-opacity="0.4"/><stop offset="1" stop-color="#66E6E0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#05040B" stop-opacity="0"/><stop offset="0.55" stop-color="#05040B" stop-opacity="0.82"/><stop offset="1" stop-color="#05040B" stop-opacity="0.98"/>
+    </linearGradient>
+    
+  <filter id="grain" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="n"/>
+    <feColorMatrix in="n" type="saturate" values="0" result="g"/>
+    <feComponentTransfer in="g" result="grain"><feFuncA type="linear" slope="0.10"/></feComponentTransfer>
+    <feBlend in="SourceGraphic" in2="grain" mode="overlay"/>
+  </filter>
+  </defs>
+  <g filter="url(#grain)">
+    <rect width="1600" height="900" fill="url(#bg)"/>
+    <ellipse cx="896.0000000000001" cy="432" rx="800" ry="378" fill="url(#neon)" opacity="0.75"/>
+    <ellipse cx="192" cy="180" rx="480" ry="270" fill="url(#neonC)" opacity="0.55"/>
+    <!-- station clock -->
+    <g transform="translate(896.0000000000001 252)">
+      <circle r="68" fill="#0C0B15" stroke="#FF6A4D" stroke-width="4" opacity="0.95"/>
+      <circle r="54" fill="none" stroke="#F7ECE4" stroke-opacity="0.35" stroke-width="1.5"/>
+      <line x1="0.0" y1="-47.0" x2="0.0" y2="-54.0" stroke="#F7ECE4" stroke-width="2.5" opacity="0.7"/><line x1="23.5" y1="-40.7" x2="27.0" y2="-46.8" stroke="#F7ECE4" stroke-width="2.5" opacity="0.7"/><line x1="40.7" y1="-23.5" x2="46.8" y2="-27.0" stroke="#F7ECE4" stroke-width="2.5" opacity="0.7"/><line x1="47.0" y1="-0.0" x2="54.0" y2="-0.0" stroke="#F7ECE4" stroke-width="2.5" opacity="0.7"/><line x1="40.7" y1="23.5" x2="46.8" y2="27.0" stroke="#F7ECE4" stroke-width="2.5" opacity="0.7"/><line x1="23.5" y1="40.7" x2="27.0" y2="46.8" stroke="#F7ECE4" stroke-width="2.5" opacity="0.7"/><line x1="0.0" y1="47.0" x2="0.0" y2="54.0" stroke="#F7ECE4" stroke-width="2.5" opacity="0.7"/><line x1="-23.5" y1="40.7" x2="-27.0" y2="46.8" stroke="#F7ECE4" stroke-width="2.5" opacity="0.7"/><line x1="-40.7" y1="23.5" x2="-46.8" y2="27.0" stroke="#F7ECE4" stroke-width="2.5" opacity="0.7"/><line x1="-47.0" y1="0.0" x2="-54.0" y2="0.0" stroke="#F7ECE4" stroke-width="2.5" opacity="0.7"/><line x1="-40.7" y1="-23.5" x2="-46.8" y2="-27.0" stroke="#F7ECE4" stroke-width="2.5" opacity="0.7"/><line x1="-23.5" y1="-40.7" x2="-27.0" y2="-46.8" stroke="#F7ECE4" stroke-width="2.5" opacity="0.7"/>
+      <line x1="0" y1="0" x2="0" y2="-36" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+      <line x1="0" y1="0" x2="28" y2="0" stroke="#FF6A4D" stroke-width="4" stroke-linecap="round"/>
+      <circle r="5" fill="#FF6A4D"/>
+    </g>
+    <!-- converging platform edges -->
+    <g stroke-linecap="round" fill="none">
+      <line x1="64.00000000000011" y1="930" x2="896.0000000000001" y2="432" stroke="#25213A" stroke-width="24"/>
+      <line x1="1728" y1="930" x2="896.0000000000001" y2="432" stroke="#25213A" stroke-width="24"/>
+      <line x1="64.00000000000011" y1="930" x2="896.0000000000001" y2="432" stroke="#FF6A4D" stroke-width="3" opacity="0.82"/>
+      <line x1="1728" y1="930" x2="896.0000000000001" y2="432" stroke="#66E6E0" stroke-width="3" opacity="0.7"/>
+      <line x1="736.0000000000001" y1="920" x2="888.0000000000001" y2="444" stroke="#D9D2E8" stroke-opacity="0.5" stroke-width="3"/>
+      <line x1="1056" y1="920" x2="904.0000000000001" y2="444" stroke="#D9D2E8" stroke-opacity="0.5" stroke-width="3"/>
+      <line x1="856.0000000000001" y1="910" x2="893.0000000000001" y2="452" stroke="#F0E9DC" stroke-opacity="0.25" stroke-width="5"/>
+      <line x1="936.0000000000001" y1="910" x2="899.0000000000001" y2="452" stroke="#F0E9DC" stroke-opacity="0.25" stroke-width="5"/>
+      <line x1="890.572452187925" y1="435.72316541986856" x2="892.6905196267836" y2="435.72316541986856" stroke="#FF6A4D" stroke-opacity="0.18357996674987362" stroke-width="2.0556883716647008"/><line x1="871.0615390264065" y1="449.1071759727395" x2="880.793621357565" y2="449.1071759727395" stroke="#FF6A4D" stroke-opacity="0.1964492076660957" stroke-width="2.255876563694822"/><line x1="835.1486218783002" y1="473.742561211532" x2="858.895501145305" y2="473.742561211532" stroke="#FF6A4D" stroke-opacity="0.22013707808801153" stroke-width="2.624354548035735"/><line x1="781.4129236139011" y1="510.6039395941228" x2="826.129831471891" y2="510.6039395941228" stroke="#FF6A4D" stroke-opacity="0.255580711148195" stroke-width="3.1756999511941446"/><line x1="708.7862823670273" y1="560.4240441079844" x2="781.8452941262361" y2="560.4240441079844" stroke="#FF6A4D" stroke-opacity="0.30348465779613887" stroke-width="3.920872454606605"/><line x1="616.4004882092029" y1="623.7984455881993" x2="725.5124928104896" y2="623.7984455881993" stroke="#FF6A4D" stroke-opacity="0.36442158229634547" stroke-width="4.868780169054263"/><line x1="503.51835967774963" y1="701.2328325381292" x2="656.6819266327742" y2="701.2328325381292" stroke="#FF6A4D" stroke-opacity="0.43887772359435495" stroke-width="6.026986811467744"/><line x1="369.49605540547395" y1="793.1688644322207" x2="574.9610093935817" y2="793.1688644322207" stroke="#FF6A4D" stroke-opacity="0.5272777542617506" stroke-width="7.402098399627232"/><line x1="213.7600000000001" y1="900" x2="480.0000000000001" y2="900" stroke="#FF6A4D" stroke-opacity="0.63" stroke-width="9"/>
+    </g>
+    <!-- hanging lamps -->
+    <g>
+      <line x1="544.0000000000001" y1="0" x2="544.0000000000001" y2="422" stroke="#4A4860" stroke-width="2"/>
+      <circle cx="544.0000000000001" cy="426" r="46" fill="#FF6A4D" opacity="0.22"/>
+      <rect x="520.0000000000001" y="420" width="48" height="12" rx="6" fill="#FF6A4D"/>
+      <line x1="1280" y1="0" x2="1280" y2="382" stroke="#4A4860" stroke-width="2"/>
+      <circle cx="1280" cy="386" r="42" fill="#66E6E0" opacity="0.18"/>
+      <rect x="1258" y="380" width="44" height="12" rx="6" fill="#66E6E0"/>
+    </g>
+    <!-- train silhouette -->
+    <g transform="translate(128.0000000000001 558)" opacity="0.92">
+      <rect x="0" y="0" width="352" height="234" rx="10" fill="#0B0A13" stroke="#322C48" stroke-width="2"/>
+      <rect x="14" y="20" width="88" height="81" rx="4" fill="#FFD6A8" opacity="0.55"/>
+      <rect x="30" y="20" width="88" height="81" rx="4" fill="#FFD6A8" opacity="0.32"/>
+      <circle cx="128" cy="234" r="7" fill="#FFE1B5" opacity="0.85"/>
+    </g>
+    
+  </g>
+</svg>

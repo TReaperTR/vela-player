@@ -1,0 +1,59 @@
+
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0B1E35"/><stop offset="0.38" stop-color="#355C7D"/><stop offset="0.72" stop-color="#F4A27A"/><stop offset="1" stop-color="#FFD09B"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#124B5C"/><stop offset="0.5" stop-color="#0A2E42"/><stop offset="1" stop-color="#04121E"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#FFF7E6"/><stop offset="0.55" stop-color="#FFD7A1"/><stop offset="1" stop-color="#FF9A6B"/>
+    </linearGradient>
+    <linearGradient id="beams" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFE7C2" stop-opacity="0.5"/><stop offset="1" stop-color="#FFE7C2" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#03101B" stop-opacity="0"/><stop offset="0.55" stop-color="#03101B" stop-opacity="0.8"/><stop offset="1" stop-color="#03101B" stop-opacity="0.98"/>
+    </linearGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="18"/></filter>
+    <filter id="soft2"><feGaussianBlur stdDeviation="46"/></filter>
+    
+  <filter id="grain" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="n"/>
+    <feColorMatrix in="n" type="saturate" values="0" result="g"/>
+    <feComponentTransfer in="g" result="grain"><feFuncA type="linear" slope="0.10"/></feComponentTransfer>
+    <feBlend in="SourceGraphic" in2="grain" mode="overlay"/>
+  </filter>
+  </defs>
+  <g filter="url(#grain)">
+    <rect width="640" height="360" fill="url(#sky)"/>
+    <circle cx="396.8" cy="175.60000000000002" r="250.79999999999998" fill="#FFB98A" opacity="0.42" filter="url(#soft2)"/>
+    <circle cx="396.8" cy="175.60000000000002" r="132" fill="url(#sun)"/>
+    <circle cx="377" cy="188.8" r="55.44" fill="#FFFFFF" opacity="0.28"/>
+    <g opacity="0.55">
+      <polygon points="376.8,193.60000000000002 53.60000000000002,-88.80000000000001 212.00000000000003,175.20000000000002" fill="url(#beams)"/>
+      <polygon points="420.8,193.60000000000002 766.4,-115.19999999999999 594.8,162.00000000000003" fill="url(#beams)"/>
+    </g>
+    <g fill="#173247" opacity="0.72">
+      <path d="M0 201.60000000000002 L0 107.60000000000002 Q 76.8 73.60000000000002 153.6 125.60000000000002 Q 192 111.60000000000002 230.39999999999998 201.60000000000002 Z"/>
+    </g>
+    <rect x="0" y="201.60000000000002" width="640" height="158.39999999999998" fill="url(#sea)"/>
+    <g fill="none" stroke="#FFD8AE" stroke-linecap="round" opacity="0.75">
+      <line x1="314.3" y1="227.6" x2="479.3" y2="227.6" stroke-width="5.0" opacity="0.82"/><line x1="321.9" y1="251.6" x2="502.8" y2="251.6" stroke-width="4.7" opacity="0.76"/><line x1="311.8" y1="275.6" x2="450.4" y2="275.6" stroke-width="4.5" opacity="0.71"/><line x1="341.5" y1="299.6" x2="452.7" y2="299.6" stroke-width="4.2" opacity="0.65"/><line x1="343.1" y1="323.6" x2="481.3" y2="323.6" stroke-width="4.0" opacity="0.60"/><line x1="312.8" y1="347.6" x2="449.1" y2="347.6" stroke-width="3.7" opacity="0.54"/><line x1="353.7" y1="371.6" x2="441.1" y2="371.6" stroke-width="3.4" opacity="0.49"/><line x1="372.2" y1="395.6" x2="451.8" y2="395.6" stroke-width="3.2" opacity="0.43"/><line x1="326.8" y1="419.6" x2="434.9" y2="419.6" stroke-width="2.9" opacity="0.38"/><line x1="354.6" y1="443.6" x2="440.8" y2="443.6" stroke-width="2.7" opacity="0.32"/><line x1="391.4" y1="467.6" x2="432.4" y2="467.6" stroke-width="2.4" opacity="0.27"/><line x1="354.6" y1="491.6" x2="406.8" y2="491.6" stroke-width="2.1" opacity="0.21"/>
+    </g>
+    <g fill="none" stroke="#8FE3E8" stroke-opacity="0.18" stroke-width="2">
+      <path d="M -40 261.6 Q 160 241.60000000000002 320 267.6 T 680 253.60000000000002"/><path d="M -40 305.6 Q 160 285.6 320 311.6 T 680 297.6"/><path d="M -40 349.6 Q 160 329.6 320 355.6 T 680 341.6"/><path d="M -40 393.6 Q 160 373.6 320 399.6 T 680 385.6"/><path d="M -40 437.6 Q 160 417.6 320 443.6 T 680 429.6"/><path d="M -40 481.6 Q 160 461.6 320 487.6 T 680 473.6"/><path d="M -40 525.6 Q 160 505.6 320 531.6 T 680 517.6"/><path d="M -40 569.6 Q 160 549.6 320 575.6 T 680 561.6"/>
+    </g>
+    <g transform="translate(473.6 205.60000000000002)" fill="#06131E">
+      <path d="M -64 0 Q 0 26 64 0 L 44 22 L -46 22 Z"/>
+      <line x1="0" y1="-6" x2="0" y2="-104" stroke="#06131E" stroke-width="5"/>
+      <path d="M 2 -98 L 58 -14 L 2 -14 Z" fill="#F4E7D4" opacity="0.82"/>
+      <path d="M -2 -72 L -44 -14 L -2 -14 Z" fill="#F4E7D4" opacity="0.5"/>
+    </g>
+    <g fill="#0A1D29" opacity="0.9">
+      <path d="M0 360 L0 276 Q 102.4 232 192 274 Q 268.8 318 396.8 290 Q 512 248 640 298 L640 360 Z"/>
+    </g>
+    
+  </g>
+</svg>
