@@ -487,7 +487,7 @@ pub fn load_embedded_subtitle(store: &Store, data_dir: &Path, ffmpeg_path: &str,
                 .modified()
                 .ok()
                 .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|duration| duration.as_secs())
+                .map(|duration| duration.as_secs().saturating_mul(1_000_000_000).saturating_add(duration.subsec_nanos() as u64))
                 .unwrap_or(0);
             format!("{}-{}", meta.len(), mtime)
         })
@@ -510,6 +510,17 @@ pub fn load_embedded_subtitle(store: &Store, data_dir: &Path, ffmpeg_path: &str,
             }
             let _ = fs::create_dir_all(&cache_dir);
             let _ = fs::write(&cache_path, &content);
+            // Aynı izin eski damgalı önbellekleri temizle; disk zamanla şişmesin.
+            let prefix = format!("{}-s{}-", media_file.id, stream_index);
+            let keep = cache_path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+            if let Ok(entries) = fs::read_dir(&cache_dir) {
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().to_string();
+                    if name.starts_with(&prefix) && name != keep {
+                        let _ = fs::remove_file(entry.path());
+                    }
+                }
+            }
             content
         }
     };
@@ -733,7 +744,8 @@ fn http_bytes_once(url: &str) -> Result<Vec<u8>, String> {
     for _hop in 0..4 {
         let response = match crate::core::http::agent_no_redirect(22).get(&current).call() {
             Ok(response) => response,
-            Err(ureq::Error::Status(code, _)) => return Err(format!("Altyazı indirilemedi ({code}).")),
+            // HTTP durum hataları (403/404 vb.) tekrar denenmez; yalnız aktarım hataları denenir.
+            Err(ureq::Error::Status(code, _)) => return Err(format!("Altyazı sunucusu isteği reddetti ({code}).")),
             Err(ureq::Error::Transport(error)) => return Err(format!("Altyazı indirilemedi: {error}")),
         };
         let status = response.status();
@@ -741,16 +753,11 @@ fn http_bytes_once(url: &str) -> Result<Vec<u8>, String> {
             let location = response
                 .header("location")
                 .ok_or_else(|| "Altyazı yönlendirmesi hedef adres belirtmiyor.".to_string())?;
-            let base = url::Url::parse(&current).map_err(|_| "Altyazı adresi geçersiz.".to_string())?;
-            let next = base.join(location).map_err(|_| "Altyazı yönlendirmesi geçersiz.".to_string())?;
-            if !is_safe_https_url(next.as_str()) {
-                return Err("Altyazı yönlendirmesi güvenli bulunmadı.".into());
-            }
-            current = next.to_string();
+            current = resolve_redirect_url(&current, location)?;
             continue;
         }
         if !(200..300).contains(&status) {
-            return Err(format!("Altyazı indirilemedi ({status})."));
+            return Err(format!("Altyazı sunucusu beklenmeyen yanıt verdi ({status})."));
         }
         let mut bytes = Vec::new();
         response
@@ -834,22 +841,37 @@ fn is_private_ip(ip: std::net::IpAddr) -> bool {
 /// İndirme bağlantısı yalnızca açık HTTPS adresi olabilir; özel ağ, geri döngü
 /// ve kimlik bilgisi içeren adresler reddedilir.
 fn is_safe_https_url(raw: &str) -> bool {
+    use std::net::IpAddr;
     let Some(url) = clean_https_url(raw) else { return false };
-    let Some(host) = url.host_str() else { return false };
-    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
-        return !is_private_ip(ip);
+    match url.host() {
+        Some(url::Host::Ipv4(v4)) => !is_private_ip(IpAddr::V4(v4)),
+        Some(url::Host::Ipv6(v6)) => !is_private_ip(IpAddr::V6(v6)),
+        Some(url::Host::Domain(domain)) => {
+            let host = domain.trim_end_matches('.').to_ascii_lowercase();
+            if host.is_empty()
+                || host == "localhost"
+                || host.ends_with(".localhost")
+                || host.ends_with(".local")
+                || host.ends_with(".internal")
+                || !host.contains('.')
+            {
+                return false;
+            }
+            host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+        }
+        None => false,
     }
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
-    if host.is_empty()
-        || host == "localhost"
-        || host.ends_with(".localhost")
-        || host.ends_with(".local")
-        || host.ends_with(".internal")
-        || !host.contains('.')
-    {
-        return false;
+}
+
+/// Yönlendirme adresini mevcut adrese göre çözer ve yalnız güvenli HTTPS
+/// hedeflerine izin verir. Her yönlendirme adımı bu kapıdan geçer.
+fn resolve_redirect_url(current: &str, location: &str) -> Result<String, String> {
+    let base = url::Url::parse(current).map_err(|_| "Altyazı adresi geçersiz.".to_string())?;
+    let next = base.join(location).map_err(|_| "Altyazı yönlendirmesi geçersiz.".to_string())?;
+    if !is_safe_https_url(next.as_str()) {
+        return Err("Altyazı yönlendirmesi güvenli bulunmadı.".into());
     }
-    host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+    Ok(next.to_string())
 }
 
 fn priority_index(language: &str, priority: &[String]) -> usize {
@@ -1198,5 +1220,27 @@ mod tests {
         assert!(cues.is_empty());
         let (_, cues) = parse_subtitles("[Events]\nDialogue: 0,bozuk,0:00:02.00,Default,,0,0,0,,x\n", "bozuk.ass");
         assert!(cues.is_empty());
+    }
+
+    #[test]
+    fn yonlendirmeler_her_adimda_https_ve_genel_ag_hedefi_olarak_dogrulanir() {
+        // Aynı alan adındaki göreli yönlendirme güvenli.
+        assert_eq!(
+            resolve_redirect_url("https://dl.opensubtitles.com/download/a", "/cdn/b.zipsub").unwrap(),
+            "https://dl.opensubtitles.com/cdn/b.zipsub"
+        );
+        // Açık HTTPS CDN alan adına yönlendirme kabul edilir.
+        assert_eq!(
+            resolve_redirect_url("https://dl.opensubtitles.com/a", "https://fs9.opensubtitles.com/file").unwrap(),
+            "https://fs9.opensubtitles.com/file"
+        );
+        // HTTP'ye, geri döngüye, özel ağa veya kimlik bilgili adrese yönlendirme reddedilir.
+        assert!(resolve_redirect_url("https://dl.opensubtitles.com/a", "http://dl.opensubtitles.com/a").is_err());
+        assert!(resolve_redirect_url("https://dl.opensubtitles.com/a", "https://127.0.0.1/gizli").is_err());
+        assert!(resolve_redirect_url("https://dl.opensubtitles.com/a", "//192.168.1.1/yönetici").is_err());
+        assert!(resolve_redirect_url("https://dl.opensubtitles.com/a", "https://kullanici@dl.opensubtitles.com/a").is_err());
+        // Genel IPv6 hedefi kabul, özel IPv6 reddedilir (parantezli literal gerçekten ayrıştırılır).
+        assert!(is_safe_https_url("https://[2606:4700:4700::1111]/x"));
+        assert!(!is_safe_https_url("https://[fe80::1]/x"));
     }
 }

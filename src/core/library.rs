@@ -174,39 +174,6 @@ pub fn merge_files(existing: &mut Vec<MediaFile>, incoming: Vec<MediaFile>) {
     }
 }
 
-pub fn add_paths_to_store(store: &mut Store, paths: Vec<String>, ffprobe_path: &str) -> ScanOutcome {
-    for raw in &paths {
-        let path = PathBuf::from(raw);
-        if path.is_dir() {
-            let resolved = fs::canonicalize(&path).unwrap_or(path).to_string_lossy().to_string();
-            if !store.data.folders.contains(&resolved) {
-                store.data.folders.push(resolved);
-            }
-        }
-    }
-    let outcome = scan_media_paths(&paths, &store.data.files, ffprobe_path);
-    // Önceki kütüphanedeki dosyalar korunur, tarananlar eklenir/güncellenir.
-    let mut merged = store.data.files.clone();
-    merge_files(&mut merged, outcome.files.clone());
-    store.data.files = merged;
-    store.save();
-    outcome
-}
-
-pub fn prune_missing(store: &mut Store) -> usize {
-    let before = store.data.files.len();
-    store.data.files.retain(|f| Path::new(&f.file_path).exists());
-    let live_ids: HashSet<String> = store.data.files.iter().map(|f| f.id.clone()).collect();
-    for id in live_ids.clone() {
-        let _ = id;
-    }
-    store.data.progress.retain(|id, _| live_ids.contains(id));
-    store.data.installed_subtitles.retain(|id, _| live_ids.contains(id));
-    let collections: HashSet<String> = store.data.files.iter().map(|f| f.collection_id.clone()).collect();
-    store.data.matches.retain(|id, _| collections.contains(id));
-    before.saturating_sub(store.data.files.len())
-}
-
 pub fn remove_file_from_store(store: &mut Store, media_id: &str) {
     let Some(target) = store.data.files.iter().find(|f| f.id == media_id).cloned() else { return };
     store.data.files.retain(|f| f.id != media_id);
@@ -411,7 +378,8 @@ fn hash_id(id: &str) -> usize {
 }
 
 fn year_from_release(release: Option<&str>) -> Option<String> {
-    crate::core::filename::extract_year(release?).map(|(year, _)| year.to_string())
+    // "2011–2019" gibi aralıklarda başlangıç yılı gösterilir.
+    crate::core::filename::extract_first_year(release?).map(|(year, _)| year.to_string())
 }
 
 pub fn progress_percent(progress: Option<&WatchProgress>, duration_ms: i64) -> f32 {

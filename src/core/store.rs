@@ -170,11 +170,15 @@ impl Store {
         if let Some(parent) = self.path.parent() {
             let _ = fs::create_dir_all(parent);
         }
-        let tmp = self.path.with_extension(format!("tmp-{}", std::process::id()));
+        // Her kayıt kendi tekil geçici dosyasına yazar; iki kayıt üst üste binerse
+        // yarım kalmış JSON yerine son tamamlanan kayıt geçerli olur.
+        let tmp = self.path.with_extension(format!("tmp-{}-{}.json", std::process::id(), uuid::Uuid::new_v4().simple()));
         match serde_json::to_string_pretty(&self.data) {
             Ok(json) => {
-                if fs::write(&tmp, json).is_ok() {
-                    let _ = fs::rename(&tmp, &self.path);
+                let result = fs::write(&tmp, json).and_then(|_| fs::rename(&tmp, &self.path));
+                if let Err(error) = result {
+                    let _ = fs::remove_file(&tmp);
+                    eprintln!("[Vela] Kayıt yazılamadı: {error}");
                 }
             }
             Err(error) => eprintln!("[Vela] Kayıt yazılamadı: {error}"),

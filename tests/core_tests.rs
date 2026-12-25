@@ -596,6 +596,35 @@ fn collection_year_from_turkish_release_info_does_not_panic() {
 }
 
 #[test]
+fn release_year_range_uses_the_first_year() {
+    let mut data = StoreData::default();
+    data.files.push(MediaFile {
+        id: "s".into(),
+        file_name: "Dizi.S01E01.mkv".into(),
+        parsed_title: "Dizi".into(),
+        kind: MediaKind::Episode,
+        season: Some(1),
+        episode: Some(1),
+        collection_id: "series:dizi".into(),
+        added_at: 1,
+        ..Default::default()
+    });
+    data.matches.insert(
+        "series:dizi".into(),
+        MetadataMatch {
+            provider: "cinemeta".into(),
+            id: "tt0000003".into(),
+            media_type: "series".into(),
+            name: "Dizi".into(),
+            release_info: Some("2011–2019".into()),
+            ..Default::default()
+        },
+    );
+    let collections = build_collections(&data);
+    assert_eq!(collections[0].year.as_deref(), Some("2011"));
+}
+
+#[test]
 fn invalid_utf8_store_is_backed_up_instead_of_overwritten() {
     let dir = temp_dir("badutf8");
     let bad = [0xFF, 0xFE, 0x00, 0xD8, 0x41, 0x00];

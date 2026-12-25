@@ -6,7 +6,6 @@ description = "Vela — Rust + GPUI ile yazılmış sade, cam berraklığında m
 license = "MIT"
 authors = ["TReaperTR"]
 repository = "https://github.com/TReaperTR/vela-player"
-homepage = "https://github.com/TReaperTR/vela-player"
 readme = "README.md"
 
 [lib]

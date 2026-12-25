@@ -253,15 +253,21 @@ fn intro_cache_key(media_file: &MediaFile, matched: Option<&MetadataMatch>) -> S
     }
 }
 
-pub fn resolve_intro_data(store: &mut Store, media_file: &MediaFile, matched: Option<&MetadataMatch>, force: bool) -> IntroData {
+/// İntro verisini çözer fakat kayıt defterine DOKUNMAZ. Arka plan görevlerinin
+/// bayat bir kopyayla diski ezmemesi için ağ isteği burada yapılır; önbelleğe
+/// yazma işi çağıranın canlı kayıt defterinde (arayüz iş parçacığında) yapılır.
+pub struct IntroResolution {
+    pub data: IntroData,
+    pub cache_entry: Option<CachedIntro>,
+}
+
+pub fn resolve_intro_data_detached(store: &Store, media_file: &MediaFile, matched: Option<&MetadataMatch>, force: bool) -> IntroResolution {
     let chapters = markers_from_chapters(media_file);
     let can_online = matched
         .map(|m| m.provider == "cinemeta" && m.id.starts_with("tt") && (m.media_type == "movie" || (media_file.kind == MediaKind::Episode && media_file.season.is_some() && media_file.episode.is_some())))
         .unwrap_or(false);
     if !can_online {
-        let source = if chapters.is_empty() { "none" } else { "chapters" };
-        let _ = source;
-        return IntroData { markers: chapters, online_error: None };
+        return IntroResolution { data: IntroData { markers: chapters, online_error: None }, cache_entry: None };
     }
     let m = matched.expect("checked above");
     let key = intro_cache_key(media_file, Some(m));
@@ -270,19 +276,31 @@ pub fn resolve_intro_data(store: &mut Store, media_file: &MediaFile, matched: Op
         if let Some(cached) = store.data.intro_cache.get(&key) {
             if now - cached.fetched_at < CACHE_TTL_MS {
                 let online: Vec<SkipMarker> = cached.markers.iter().filter(|x| x.source == "theintrodb").cloned().collect();
-                return IntroData { markers: merge_markers(chapters, online), online_error: None };
+                return IntroResolution { data: IntroData { markers: merge_markers(chapters, online), online_error: None }, cache_entry: None };
             }
         }
     }
     let duration = media_file.probe.as_ref().map(|p| p.duration_ms).unwrap_or(0);
     match fetch_theintrodb_markers(&m.id, &m.media_type, media_file.season, media_file.episode, duration) {
         Ok(online) => {
-            store.data.intro_cache.insert(key.clone(), CachedIntro { key, markers: online.clone(), fetched_at: now });
-            store.save();
-            IntroData { markers: merge_markers(chapters, online), online_error: None }
+            let entry = CachedIntro { key, markers: online.clone(), fetched_at: now };
+            IntroResolution { data: IntroData { markers: merge_markers(chapters, online), online_error: None }, cache_entry: Some(entry) }
         }
-        Err(error) => IntroData { markers: merge_markers(chapters, Vec::new()), online_error: Some(error) },
+        Err(error) => IntroResolution {
+            data: IntroData { markers: merge_markers(chapters, Vec::new()), online_error: Some(error) },
+            cache_entry: None,
+        },
     }
+}
+
+/// İntro verisini çözer ve başarılı çevrim içi yanıtı önbelleğe yazar.
+pub fn resolve_intro_data(store: &mut Store, media_file: &MediaFile, matched: Option<&MetadataMatch>, force: bool) -> IntroData {
+    let resolution = resolve_intro_data_detached(store, media_file, matched, force);
+    if let Some(entry) = resolution.cache_entry {
+        store.data.intro_cache.insert(entry.key.clone(), entry);
+        store.save();
+    }
+    resolution.data
 }
 
 /// Altyazı aramasında tarayıcıda gösterilecek kısa etiket.

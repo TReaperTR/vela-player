@@ -63,14 +63,12 @@ pub fn truncate_at_release_tag(raw: &str) -> String {
 /// Son geçerli yıl adayını döndürür (çözünürlük sayılarını yıl sanmaz).
 /// Yalnız bayt katmanında çalışır; çok baytlı UTF-8 karakterlerinin ortasından
 /// dilim almadığı için Türkçe/Unicode adlarda asla paniklemez.
-pub fn extract_year(raw: &str) -> Option<(u32, usize)> {
+fn year_candidates(raw: &str) -> Vec<(u32, usize)> {
     let bytes = raw.as_bytes();
+    let mut found = Vec::new();
     if bytes.len() < 4 {
-        return None;
+        return found;
     }
-    // Birden çok aday varsa sonuncusu tercih edilir: "Blade Runner 2049 (2017)"
-    // gibi adlarda 2049 başlığın parçası, 2017 ise çıkış yılıdır.
-    let mut found: Option<(u32, usize)> = None;
     for i in 0..=bytes.len() - 4 {
         if !bytes[i..i + 4].iter().all(u8::is_ascii_digit) {
             continue;
@@ -88,11 +86,21 @@ pub fn extract_year(raw: &str) -> Option<(u32, usize)> {
         // Dört baytın tamamı ASCII rakam olduğundan bu dilim geçerli UTF-8 sınırındadır.
         if let Ok(year) = raw[i..i + 4].parse::<u32>() {
             if (1900..=2099).contains(&year) {
-                found = Some((year, i));
+                found.push((year, i));
             }
         }
     }
     found
+}
+
+/// Dosya adındaki son geçerli yıl adayı: "Blade Runner 2049 (2017)" → 2017.
+pub fn extract_year(raw: &str) -> Option<(u32, usize)> {
+    year_candidates(raw).pop()
+}
+
+/// İlk geçerli yıl adayı: "2011–2019" aralığında başlangıç yılı 2011.
+pub fn extract_first_year(raw: &str) -> Option<(u32, usize)> {
+    year_candidates(raw).into_iter().next()
 }
 
 fn year_regex() -> &'static Regex {
