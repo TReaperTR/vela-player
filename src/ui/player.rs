@@ -369,17 +369,9 @@ impl PlayerView {
         let settings = store_snapshot.data.settings.clone();
         let prepared = prepare_media(&store_snapshot, &launch.file_id, &settings.preferred_audio_languages).expect("launch file with probe");
         let listing = prepared.listing.clone();
-        let mut loaded_subtitles: Vec<LoadedSubtitle> = Vec::new();
-        let mut selected_subtitle: Option<String> = None;
-        if let Some(key) = pick_default_subtitle_key(&listing, &settings.preferred_subtitle_languages) {
-            match load_track_sync(&store_snapshot, &app_data_dir, &ffmpeg_path, &prepared.file, &key) {
-                Ok(track) => {
-                    selected_subtitle = Some(track.track_key.clone());
-                    loaded_subtitles.push(track);
-                }
-                Err(_) => {}
-            }
-        }
+        // Varsayılan altyazıyı burada çıkarmayız: ffmpeg gömülü altyazıyı
+        // çıkarırken büyük dosyada arayüz donmasın diye yükleme arka planda yapılır.
+        let default_subtitle_key = pick_default_subtitle_key(&listing, &settings.preferred_subtitle_languages);
         // Overlay'i tam ekran, en üstte konumlandır.
         if overlay_hwnd != 0 {
             win::move_overlay_topmost(overlay_hwnd, rect);
@@ -424,8 +416,8 @@ impl PlayerView {
             scrub_ms: launch.start_ms,
             hover_frac: None,
             listing,
-            loaded_subtitles,
-            selected_subtitle,
+            loaded_subtitles: Vec::new(),
+            selected_subtitle: None,
             last_subtitle_key: None,
             subtitle_delay_ms: 0,
             subtitle_loading: false,
@@ -454,6 +446,10 @@ impl PlayerView {
             }
         });
         view._ticker = ticker;
+        // Tercih edilen dilde bir altyazı varsa arka planda hazırlanmak üzere seç.
+        if let Some(key) = default_subtitle_key {
+            view.select_subtitle(Some(key), cx);
+        }
         view
     }
 
@@ -469,6 +465,7 @@ impl PlayerView {
         }
         let mut store = store_snapshot.clone();
         let file = self.file.clone();
+        let file_id = self.file.id.clone();
         let matched = self.matched.clone();
         cx.spawn(async move |this, cx| {
             let (intro, cache) = cx
@@ -479,6 +476,10 @@ impl PlayerView {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                // Bu arada başka bölüme geçildiyse eski bölümün işaretlerini yazma.
+                if this.file.id != file_id {
+                    return;
+                }
                 this.markers = intro.markers;
                 if !cache.is_empty() {
                     this.app.update(cx, |app, cx| {
@@ -563,6 +564,23 @@ impl PlayerView {
             }
         });
         self.last_progress_save_ms = unix_now();
+    }
+
+    /// Kullanıcı oynatıcı penceresini doğrudan kapatırsa (Alt+F4, görev çubuğu):
+    /// ilerlemeyi kaydet, mpv'yi durdur ve gizli kalan kütüphaneyi geri getir.
+    pub fn on_external_close(&mut self, cx: &mut Context<Self>) {
+        if self.ended {
+            return;
+        }
+        self.persist_progress(false, cx);
+        self.mpv = None;
+        if self.library_hwnd != 0 {
+            win::show_and_focus_window(self.library_hwnd);
+        }
+        self.app.update(cx, |app, cx| {
+            app.reload();
+            cx.notify();
+        });
     }
 
     fn exit_player(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -706,16 +724,18 @@ impl PlayerView {
         self.note_activity();
         let Some(key) = key else {
             self.selected_subtitle = None;
+            self.subtitle_loading = false;
             cx.notify();
             return;
         };
         if self.loaded_subtitles.iter().any(|s| s.track_key == key) {
             self.selected_subtitle = Some(key.clone());
             self.last_subtitle_key = Some(key);
+            self.subtitle_loading = false;
             cx.notify();
             return;
         }
-        // Yükleniyor: arka planda çıkar/oku.
+        // Yükleniyor: arka planda çıkar/oku. Sonuç, başka bölüme geçildiyse yok sayılır.
         self.subtitle_loading = true;
         self.selected_subtitle = Some(key.clone());
         self.last_subtitle_key = Some(key.clone());
@@ -724,6 +744,7 @@ impl PlayerView {
         let dir = self.data_dir.clone();
         let ffmpeg = self.ffmpeg_path.clone();
         let file = self.file.clone();
+        let file_id = self.file.id.clone();
         let key_for_task = key.clone();
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -731,6 +752,9 @@ impl PlayerView {
                 .spawn(async move { load_track_sync(&store, &dir, &ffmpeg, &file, &key_for_task) })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                if this.file.id != file_id {
+                    return;
+                }
                 this.subtitle_loading = false;
                 match result {
                     Ok(track) => {
@@ -744,8 +768,8 @@ impl PlayerView {
                     Err(error) => {
                         if this.selected_subtitle.as_deref() == Some(key.as_str()) {
                             this.selected_subtitle = None;
+                            this.toast(cx, format!("Altyazı yüklenemedi: {error}"));
                         }
-                        this.toast(cx, format!("Altyazı yüklenemedi: {error}"));
                     }
                 }
                 cx.notify();
@@ -848,14 +872,7 @@ impl PlayerView {
             return;
         };
         let listing = prepared.listing.clone();
-        let mut loaded = Vec::new();
-        let mut selected = None;
-        if let Some(key) = pick_default_subtitle_key(&listing, &settings.preferred_subtitle_languages) {
-            if let Ok(track) = load_track_sync(&store_snapshot, &self.data_dir, &self.ffmpeg_path, &prepared.file, &key) {
-                selected = Some(track.track_key.clone());
-                loaded.push(track);
-            }
-        }
+        let default_subtitle_key = pick_default_subtitle_key(&listing, &settings.preferred_subtitle_languages);
         let start_ms = store_snapshot
             .data
             .progress
@@ -878,9 +895,15 @@ impl PlayerView {
         self.audio_tracks = prepared.audio_tracks.clone();
         self.selected_audio = prepared.selected_audio.as_ref().map(|t| t.stream_index).unwrap_or(0);
         self.listing = listing;
-        self.loaded_subtitles = loaded;
-        self.selected_subtitle = selected.clone();
-        self.last_subtitle_key = selected;
+        self.loaded_subtitles.clear();
+        self.selected_subtitle = None;
+        self.last_subtitle_key = None;
+        self.subtitle_loading = false;
+        // Önceki bölümden kalan arama/indirme/içe aktarma durumları yeni bölüme taşınmaz.
+        self.search_response = None;
+        self.searching = false;
+        self.downloading_id = None;
+        self.importing_subtitle = false;
         self.chapter_markers = prepared.chapter_markers.clone();
         self.markers = prepared.chapter_markers.clone();
         self.skipped_starts.clear();
@@ -892,6 +915,10 @@ impl PlayerView {
         self.last_activity_ms = unix_now();
         self.launch_engine(start_ms, cx);
         self.spawn_intro_fetch(&store_snapshot, cx);
+        // Varsayılan altyazı arka planda hazırlanır; büyük dosyada geçiş donmaz.
+        if let Some(key) = default_subtitle_key {
+            self.select_subtitle(Some(key), cx);
+        }
         let msg = if self.episode_title.is_empty() {
             format!("Şimdi: {}", self.title)
         } else {
@@ -924,6 +951,7 @@ impl PlayerView {
         cx.notify();
         let store = self.app.read_with(cx, |app, _| app.store.clone());
         let file = self.file.clone();
+        let file_id = self.file.id.clone();
         let matched = self.matched.clone();
         let langs = self.settings(cx).preferred_subtitle_languages;
         cx.spawn(async move |this, cx| {
@@ -932,6 +960,9 @@ impl PlayerView {
                 .spawn(async move { search_subtitles(&store, &file, matched.as_ref(), Some(&langs), include_all) })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                if this.file.id != file_id {
+                    return;
+                }
                 this.searching = false;
                 this.search_response = Some(result);
                 cx.notify();
@@ -946,34 +977,56 @@ impl PlayerView {
         }
         self.downloading_id = Some(candidate.id.clone());
         cx.notify();
-        let mut store = self.app.read_with(cx, |app, _| app.store.clone());
+        let api_key = self.settings(cx).effective_api_key();
+        let file_id = self.file.id.clone();
         let dir = self.data_dir.clone();
-        let file = self.file.clone();
+        let candidate_for_task = candidate.clone();
         cx.spawn(async move |this, cx| {
+            // Ağ işi yalnızca içerik indirir; canlı kayıt defterine dokunmaz.
             let result = cx
                 .background_executor()
-                .spawn(async move {
-                    let loaded = download_and_install_subtitle(&mut store, &dir, &file, &candidate);
-                    (loaded, store)
-                })
+                .spawn(async move { download_subtitle_content(&api_key, &candidate_for_task) })
                 .await;
-            let (result, updated_store) = result;
             let _ = this.update(cx, |this, cx| {
+                if this.file.id != file_id {
+                    // Bu sırada başka bölüme geçildi; eski indirmeyi yeni bölüme uygulama.
+                    return;
+                }
                 this.downloading_id = None;
                 match result {
-                    Ok(loaded) => {
-                        this.app.update(cx, |app, cx| {
-                            app.store = updated_store;
+                    Ok(downloaded) => {
+                        let label = downloaded_subtitle_label(&candidate);
+                        let installed = this.app.update(cx, |app, cx| {
+                            let Some(media_file) = app.store.file(&file_id).cloned() else {
+                                return Err("Dosya kütüphanede bulunamadı.".to_string());
+                            };
+                            let loaded = persist_installed_subtitle(
+                                &mut app.store,
+                                &dir,
+                                &media_file,
+                                &label,
+                                &candidate.language,
+                                &downloaded.content,
+                                "download",
+                                Some(&candidate.provider),
+                                Some(&candidate.title),
+                            )?;
                             app.reload();
                             cx.notify();
+                            Ok(loaded)
                         });
-                        this.refresh_listing(cx);
-                        this.selected_subtitle = Some(loaded.track_key.clone());
-                        this.last_subtitle_key = Some(loaded.track_key.clone());
-                        this.loaded_subtitles.retain(|s| s.track_key != loaded.track_key);
-                        this.loaded_subtitles.push(loaded);
-                        this.panel = Some(Panel::Subtitles);
-                        this.toast(cx, "Altyazı indirildi ve seçildi.");
+                        match installed {
+                            Ok(loaded) => {
+                                this.refresh_listing(cx);
+                                this.selected_subtitle = Some(loaded.track_key.clone());
+                                this.last_subtitle_key = Some(loaded.track_key.clone());
+                                this.loaded_subtitles.retain(|s| s.track_key != loaded.track_key);
+                                this.loaded_subtitles.push(loaded);
+                                this.panel = Some(Panel::Subtitles);
+                                this.toast(cx, "Altyazı indirildi ve seçildi.");
+                            }
+                            Err(error) => this.toast(cx, format!("Altyazı kaydedilemedi: {error}")),
+                        }
                     }
                     Err(error) => this.toast(cx, format!("İndirilemedi: {error}")),
                 }
@@ -989,39 +1042,61 @@ impl PlayerView {
         }
         self.importing_subtitle = true;
         cx.notify();
-        let mut store = self.app.read_with(cx, |app, _| app.store.clone());
+        let file_id = self.file.id.clone();
         let dir = self.data_dir.clone();
-        let file = self.file.clone();
         cx.spawn(async move |this, cx| {
             let picked = cx.background_executor().spawn(async { picker::pick_subtitle_file() }).await;
             let Some(source_path) = picked else {
-                let _ = this.update(cx, |this, cx| { this.importing_subtitle = false; cx.notify(); });
+                let _ = this.update(cx, |this, cx| {
+                    if this.file.id == file_id {
+                        this.importing_subtitle = false;
+                        cx.notify();
+                    }
+                });
                 return;
             };
             let result = cx
                 .background_executor()
-                .spawn(async move {
-                    let loaded = import_subtitle_file(&mut store, &dir, &file, std::path::Path::new(&source_path));
-                    (loaded, store)
-                })
+                .spawn(async move { read_imported_subtitle_file(std::path::Path::new(&source_path)) })
                 .await;
-            let (result, updated_store) = result;
             let _ = this.update(cx, |this, cx| {
+                if this.file.id != file_id {
+                    return;
+                }
                 this.importing_subtitle = false;
                 match result {
-                    Ok(loaded) => {
-                        this.app.update(cx, |app, cx| {
-                            app.store = updated_store;
+                    Ok(imported) => {
+                        let installed = this.app.update(cx, |app, cx| {
+                            let Some(media_file) = app.store.file(&file_id).cloned() else {
+                                return Err("Dosya kütüphanede bulunamadı.".to_string());
+                            };
+                            let loaded = persist_installed_subtitle(
+                                &mut app.store,
+                                &dir,
+                                &media_file,
+                                &imported.label,
+                                &imported.language,
+                                &imported.content,
+                                "file",
+                                Some("local"),
+                                Some(&imported.file_name),
+                            )?;
                             app.reload();
                             cx.notify();
+                            Ok(loaded)
                         });
-                        this.refresh_listing(cx);
-                        this.selected_subtitle = Some(loaded.track_key.clone());
-                        this.last_subtitle_key = Some(loaded.track_key.clone());
-                        this.loaded_subtitles.retain(|s| s.track_key != loaded.track_key);
-                        this.loaded_subtitles.push(loaded);
-                        this.panel = Some(Panel::Subtitles);
-                        this.toast(cx, "Altyazı dosyası eklendi.");
+                        match installed {
+                            Ok(loaded) => {
+                                this.refresh_listing(cx);
+                                this.selected_subtitle = Some(loaded.track_key.clone());
+                                this.last_subtitle_key = Some(loaded.track_key.clone());
+                                this.loaded_subtitles.retain(|s| s.track_key != loaded.track_key);
+                                this.loaded_subtitles.push(loaded);
+                                this.panel = Some(Panel::Subtitles);
+                                this.toast(cx, "Altyazı dosyası eklendi.");
+                            }
+                            Err(error) => this.toast(cx, format!("Altyazı eklenemedi: {error}")),
+                        }
                     }
                     Err(error) => this.toast(cx, format!("Altyazı eklenemedi: {error}")),
                 }
@@ -1077,7 +1152,6 @@ impl PlayerView {
             match which.as_str() {
                 "auto_skip" => app.store.data.settings.auto_skip_intro = !app.store.data.settings.auto_skip_intro,
                 "auto_next" => app.store.data.settings.auto_next_episode = !app.store.data.settings.auto_next_episode,
-                "compat" => app.store.data.settings.compatibility_mode = !app.store.data.settings.compatibility_mode,
                 _ => {}
             }
             app.store.save();
@@ -1160,16 +1234,16 @@ impl PlayerView {
                 self.buffering = false;
                 changed = true;
             }
-            // Son 360 ms'de ya da EOF gelince oynatmayı biz bitiririz; mpv'nin
-            // kendi "keep-open" duraklamasına güvenmeyiz.
-            let near_end = !self.ended
-                && self.playing
-                && self.error.is_none()
-                && self.duration_ms > 1500
-                && now >= self.seek_settle_until
-                && (status.duration > 0.5 || status.eof)
-                && (pos >= self.duration_ms - 360 || status.eof);
-            if near_end {
+            // mpv EOF'tan önce duraklama bildirse bile bitiş kararı EOF'u görür.
+            if crate::core::playback::should_finish_playback(
+                status.eof,
+                self.playing,
+                self.error.is_some(),
+                self.ended,
+                now >= self.seek_settle_until,
+                self.duration_ms,
+                pos,
+            ) {
                 self.finish_playback(cx);
                 return;
             }
@@ -1336,26 +1410,41 @@ impl PlayerView {
 
     fn subtitle_layer(&self, settings: &Settings) -> Option<AnyElement> {
         let key = self.selected_subtitle.as_ref()?;
-        let track = self.loaded_subtitles.iter().find(|s| &s.track_key == key)?;
-        let t = if self.scrubbing { self.scrub_ms } else { self.position_ms };
-        let cue = active_cue_at(&track.cues, t, self.subtitle_delay_ms)?;
         let style = &settings.subtitles;
         let (_, _, scale) = subtitle_text_style(style, self.window_size.0);
         let lift = if self.controls_visible && self.panel != Some(Panel::Shortcuts) { 108.0 * scale } else { 0.0 };
         let bottom = style.bottom_offset_px * scale + lift;
-        let max_width = self.window_size.0 * style.max_width_percent / 100.0;
-        let cue_el = if self.subtitle_loading {
-            div()
-                .px(px(16.))
-                .py(px(8.))
-                .rounded_full()
-                .bg(a(0x070B12, 0.7))
-                .text_size(px(14.))
-                .text_color(col(TEXT_SOFT))
-                .child("Altyazı hazırlanıyor…")
-        } else {
-            cue_text_element(&cue.text, style, self.window_size.0, max_width)
+
+        // Altyazı (özellikle gömülü olan) arka planda hazırlanırken kullanıcıya
+        // sessiz kalmayalım: seçili iz henüz yüklenmediyse küçük bir bilgi balonu göster.
+        let Some(track) = self.loaded_subtitles.iter().find(|s| &s.track_key == key) else {
+            return Some(
+                div()
+                    .absolute()
+                    .left(px(30.))
+                    .right(px(30.))
+                    .bottom(px(bottom))
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .px(px(16.))
+                            .py(px(8.))
+                            .rounded_full()
+                            .bg(a(0x070B12, 0.72))
+                            .border_1()
+                            .border_color(a(0xFFFFFF, 0.1))
+                            .text_size(px(14.))
+                            .text_color(col(TEXT_SOFT))
+                            .child("Altyazı hazırlanıyor…"),
+                    )
+                    .into_any_element(),
+            );
         };
+        let t = if self.scrubbing { self.scrub_ms } else { self.position_ms };
+        let cue = active_cue_at(&track.cues, t, self.subtitle_delay_ms)?;
+        let max_width = self.window_size.0 * style.max_width_percent / 100.0;
+        let cue_el = cue_text_element(&cue.text, style, self.window_size.0, max_width);
         Some(
             div()
                 .absolute()
@@ -2414,7 +2503,7 @@ impl PlayerView {
         };
         content = content
             .child(toggle("İntroyu otomatik atla", "Intro başladığında kendiliğinden atlanır.", auto_skip, "auto_skip", cx))
-            .child(toggle("Sonraki bölüme geç", "Bölüm bitince 6 saniye sonra sıradaki bölüm açılır.", auto_next, "auto_next", cx))
+            .child(toggle("Sonraki bölüme geç", "Bölüm bitince sıradaki bölüm hemen açılır.", auto_next, "auto_next", cx))
             .child(
                 div()
                     .p(px(13.))

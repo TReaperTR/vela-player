@@ -193,7 +193,13 @@ impl VelaApp {
             ..Default::default()
         };
         let task = cx.open_window(options, move |window, cx| {
-            cx.new(|cx| PlayerView::new(cx, window, launch))
+            let player = cx.new(|cx| PlayerView::new(cx, window, launch));
+            let weak_player = player.downgrade();
+            window.on_window_should_close(cx, move |_window, cx| {
+                let _ = weak_player.update(cx, |player, cx| player.on_external_close(cx));
+                true
+            });
+            player
         });
         task.detach_and_log_err(cx);
         if library_hwnd != 0 {
@@ -1424,7 +1430,7 @@ impl VelaApp {
             .gap(px(15.))
             .child(div().text_size(px(16.5)).font_weight(FontWeight::BOLD).child("Oynatma"))
             .child(toggle_row("İntroyu otomatik atla", "Intro algılandığında kendiliğinden atlanır.", settings.auto_skip_intro, ToggleAction::AutoSkip, cx))
-            .child(toggle_row("Sonraki bölüme geç", "Bölüm bitince 6 saniye içinde sonraki bölüm başlar.", settings.auto_next_episode, ToggleAction::AutoNext, cx))
+            .child(toggle_row("Sonraki bölüme geç", "Bölüm bitince sıradaki bölüm hemen açılır.", settings.auto_next_episode, ToggleAction::AutoNext, cx))
             .child(
                 div()
                     .flex()
