@@ -4,7 +4,7 @@
 use crate::core::filename::*;
 use crate::core::languages::{language_label, normalize_language_code};
 use crate::core::library::*;
-use crate::core::metadata::{markers_from_chapters, resolve_intro_data};
+use crate::core::metadata::{markers_from_chapters, resolve_intro_data_detached};
 use crate::core::models::*;
 use crate::core::mpv::{LaunchOptions, MpvController};
 use crate::core::picker;
@@ -342,6 +342,7 @@ pub struct PlayerView {
     subtitle_loading: bool,
 
     search_response: Option<SubtitleSearchResponse>,
+    search_seq: u64,
     searching: bool,
     search_include_all: bool,
     downloading_id: Option<String>,
@@ -422,6 +423,7 @@ impl PlayerView {
             subtitle_delay_ms: 0,
             subtitle_loading: false,
             search_response: None,
+            search_seq: 0,
             searching: false,
             search_include_all: false,
             downloading_id: None,
@@ -463,31 +465,28 @@ impl PlayerView {
             self.markers = self.chapter_markers.clone();
             return;
         }
-        let mut store = store_snapshot.clone();
+        let store = store_snapshot.clone();
         let file = self.file.clone();
         let file_id = self.file.id.clone();
         let matched = self.matched.clone();
         cx.spawn(async move |this, cx| {
-            let (intro, cache) = cx
+            let resolution = cx
                 .background_executor()
-                .spawn(async move {
-                    let intro = resolve_intro_data(&mut store, &file, matched.as_ref(), false);
-                    (intro, store.data.intro_cache.clone())
-                })
+                .spawn(async move { resolve_intro_data_detached(&store, &file, matched.as_ref(), false) })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 // Bu arada başka bölüme geçildiyse eski bölümün işaretlerini yazma.
                 if this.file.id != file_id {
                     return;
                 }
-                this.markers = intro.markers;
-                if !cache.is_empty() {
+                this.markers = resolution.data.markers;
+                // Önbellek yalnızca canlı kayıt defterine, arayüz iş parçacığında işlenir;
+                // arka plan görevi diske hiç yazmadığı için oynatma ilerlemesini ezemez.
+                if let Some(entry) = resolution.cache_entry {
                     this.app.update(cx, |app, cx| {
-                        for (k, v) in cache {
-                            app.store.data.intro_cache.insert(k, v);
-                        }
+                        app.store.data.intro_cache.insert(entry.key.clone(), entry);
                         app.store.save();
-                        let _ = cx;
+                        cx.notify();
                     });
                 }
                 cx.notify();
@@ -569,10 +568,11 @@ impl PlayerView {
     /// Kullanıcı oynatıcı penceresini doğrudan kapatırsa (Alt+F4, görev çubuğu):
     /// ilerlemeyi kaydet, mpv'yi durdur ve gizli kalan kütüphaneyi geri getir.
     pub fn on_external_close(&mut self, cx: &mut Context<Self>) {
-        if self.ended {
-            return;
+        // Bitiş kaydı zaten "tamamlandı" olarak yazıldıysa onu ezme; yine de
+        // kütüphanenin görünür olduğundan emin ol.
+        if !self.ended {
+            self.persist_progress(false, cx);
         }
-        self.persist_progress(false, cx);
         self.mpv = None;
         if self.library_hwnd != 0 {
             win::show_and_focus_window(self.library_hwnd);
@@ -584,7 +584,8 @@ impl PlayerView {
     }
 
     fn exit_player(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.persist_progress(false, cx);
+        let finished = self.ended;
+        self.persist_progress(finished, cx);
         self.mpv = None;
         if self.library_hwnd != 0 {
             win::show_and_focus_window(self.library_hwnd);
@@ -861,7 +862,7 @@ impl PlayerView {
         })
     }
 
-    fn goto_episode(&mut self, file_id: &str, cx: &mut Context<Self>) {
+    fn goto_episode(&mut self, file_id: &str, cx: &mut Context<Self>) -> bool {
         if !self.ended {
             self.persist_progress(false, cx);
         }
@@ -869,7 +870,7 @@ impl PlayerView {
         let store_snapshot = self.app.read_with(cx, |app, _| app.store.clone());
         let Some(prepared) = prepare_media(&store_snapshot, file_id, &settings.preferred_audio_languages) else {
             self.toast(cx, "Bölüm açılamadı: medya bilgisi okunamadı.");
-            return;
+            return false;
         };
         let listing = prepared.listing.clone();
         let default_subtitle_key = pick_default_subtitle_key(&listing, &settings.preferred_subtitle_languages);
@@ -926,6 +927,7 @@ impl PlayerView {
         };
         self.toast(cx, msg);
         cx.notify();
+        true
     }
 
     fn next_episode(&mut self, cx: &mut Context<Self>) {
@@ -945,6 +947,8 @@ impl PlayerView {
     }
 
     fn run_subtitle_search(&mut self, include_all: bool, cx: &mut Context<Self>) {
+        self.search_seq = self.search_seq.wrapping_add(1);
+        let sequence = self.search_seq;
         self.search_include_all = include_all;
         self.searching = true;
         self.search_response = None;
@@ -960,7 +964,8 @@ impl PlayerView {
                 .spawn(async move { search_subtitles(&store, &file, matched.as_ref(), Some(&langs), include_all) })
                 .await;
             let _ = this.update(cx, |this, cx| {
-                if this.file.id != file_id {
+                // Geç gelen eski bir arama, yeni aramanın veya yeni bölümün sonucunu ezmesin.
+                if this.file.id != file_id || this.search_seq != sequence {
                     return;
                 }
                 this.searching = false;
@@ -1178,8 +1183,10 @@ impl PlayerView {
         self.mpv = None;
         if let Some(ep) = next {
             let next_id = ep.file.id.clone();
-            self.goto_episode(&next_id, cx);
-            return;
+            // Sıradaki bölüm açılamazsa kütüphaneye dönüş akışına düş.
+            if self.goto_episode(&next_id, cx) {
+                return;
+            }
         }
         if self.library_hwnd != 0 {
             win::show_and_focus_window(self.library_hwnd);

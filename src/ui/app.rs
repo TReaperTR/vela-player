@@ -216,20 +216,29 @@ impl VelaApp {
         self.scanning = true;
         cx.notify();
         let ffprobe = self.ffprobe_path.clone();
+        let existing = self.store.data.files.clone();
         cx.spawn(async move |this, cx| {
             let picked = cx.background_executor().spawn(async { picker::pick_folder() }).await;
             let Some(folder) = picked else {
                 let _ = this.update(cx, |this, cx| { this.scanning = false; cx.notify(); });
                 return;
             };
-            let (outcome, app_state) = cx.background_executor().spawn(async move {
-                let dir = data_dir();
-                let mut store = Store::open(&dir);
-                let outcome = add_paths_to_store(&mut store, vec![folder], &ffprobe);
-                (outcome, store)
-            }).await;
+            // Arka plan yalnızca tarar; diske yazmaz. Birleştirme canlı kayıt üzerinde yapılır.
+            let folder_for_scan = folder.clone();
+            let outcome = cx
+                .background_executor()
+                .spawn(async move { scan_media_paths(&[folder_for_scan], &existing, &ffprobe) })
+                .await;
             let _ = this.update(cx, |this, cx| {
-                this.store = app_state;
+                if std::path::Path::new(&folder).is_dir() {
+                    let resolved = std::fs::canonicalize(&folder).unwrap_or_else(|_| PathBuf::from(&folder));
+                    let resolved = resolved.to_string_lossy().to_string();
+                    if !this.store.data.folders.contains(&resolved) {
+                        this.store.data.folders.push(resolved);
+                    }
+                }
+                merge_files(&mut this.store.data.files, outcome.files.clone());
+                this.store.save();
                 this.scanning = false;
                 this.reload();
                 if outcome.added > 0 {
@@ -251,20 +260,20 @@ impl VelaApp {
         self.scanning = true;
         cx.notify();
         let ffprobe = self.ffprobe_path.clone();
+        let existing = self.store.data.files.clone();
         cx.spawn(async move |this, cx| {
             let picked = cx.background_executor().spawn(async { picker::pick_video_files() }).await;
             if picked.is_empty() {
                 let _ = this.update(cx, |this, cx| { this.scanning = false; cx.notify(); });
                 return;
             }
-            let (outcome, app_state) = cx.background_executor().spawn(async move {
-                let dir = data_dir();
-                let mut store = Store::open(&dir);
-                let outcome = add_paths_to_store(&mut store, picked, &ffprobe);
-                (outcome, store)
-            }).await;
+            let outcome = cx
+                .background_executor()
+                .spawn(async move { scan_media_paths(&picked, &existing, &ffprobe) })
+                .await;
             let _ = this.update(cx, |this, cx| {
-                this.store = app_state;
+                merge_files(&mut this.store.data.files, outcome.files.clone());
+                this.store.save();
                 this.scanning = false;
                 this.reload();
                 if outcome.added > 0 {
@@ -286,31 +295,43 @@ impl VelaApp {
         self.scanning = true;
         cx.notify();
         let ffprobe = self.ffprobe_path.clone();
+        let folders = self.store.data.folders.clone();
+        let existing = self.store.data.files.clone();
         cx.spawn(async move |this, cx| {
-            let (added, removed, errors, app_state) = cx.background_executor().spawn(async move {
-                let dir = data_dir();
-                let mut store = Store::open(&dir);
-                let folders = store.data.folders.clone();
-                let mut added = 0usize;
-                let mut errors = Vec::new();
-                if !folders.is_empty() {
-                    let outcome = scan_media_paths(&folders, &store.data.files, &ffprobe);
-                    merge_files(&mut store.data.files, outcome.files);
-                    added = outcome.added;
-                    errors = outcome.errors;
-                }
-                let removed = prune_missing(&mut store);
-                store.save();
-                (added, removed, errors, store)
+            let (outcome, missing_ids) = cx.background_executor().spawn(async move {
+                let outcome = if folders.is_empty() {
+                    ScanOutcome::default()
+                } else {
+                    scan_media_paths(&folders, &existing, &ffprobe)
+                };
+                let missing_ids: Vec<String> = existing
+                    .iter()
+                    .filter(|file| !std::path::Path::new(&file.file_path).exists())
+                    .map(|file| file.id.clone())
+                    .collect();
+                (outcome, missing_ids)
             }).await;
             let _ = this.update(cx, |this, cx| {
-                this.store = app_state;
+                merge_files(&mut this.store.data.files, outcome.files.clone());
+                let mut removed = 0usize;
+                for id in &missing_ids {
+                    let Some(target) = this.store.data.files.iter().find(|f| &f.id == id).cloned() else { continue };
+                    this.store.data.files.retain(|f| &f.id != id);
+                    this.store.data.progress.remove(id);
+                    this.store.data.installed_subtitles.remove(id);
+                    if !this.store.data.files.iter().any(|f| f.collection_id == target.collection_id) {
+                        this.store.data.matches.remove(&target.collection_id);
+                    }
+                    removed += 1;
+                }
+                this.store.save();
                 this.scanning = false;
                 this.reload();
+                let added = outcome.added;
                 let msg = if added > 0 || removed > 0 {
                     format!("Tarama tamamlandı: {added} yeni, {removed} kaldırılan kayıt.")
-                } else if !errors.is_empty() {
-                    errors[0].clone()
+                } else if !outcome.errors.is_empty() {
+                    outcome.errors[0].clone()
                 } else {
                     "Kütüphane güncel.".into()
                 };
