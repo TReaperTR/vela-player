@@ -48,9 +48,11 @@ Aynı testin ayrı koşularında TheIntroDB 445–544 sn intro işaretini, OpenS
 ## Sürüm paketi
 
 ```text
-cargo build --release --locked        → Finished `release` profile [optimized] in 1m 54s
-target\release\vela.exe               → 18.618.880 bayt
-dist\Vela-1.0.0-win64.zip             → 136.311.075 bayt (130 MB)
+cargo build --release --locked        → Finished `release` profile [optimized]
+target\release\vela.exe               → 18.6 MB
+dist\Vela-1.0.0-win64.zip             → 136.316.060 bayt (130 MB)
+SHA-256                               → C4DDCBF728E0047E8AB09384BEB634113E0A0D3F483C263BD45B8524EE37F37C
+GitHub Release                        → https://github.com/TReaperTR/vela-player/releases/tag/v1.0.0
 ```
 
 Paketlenmiş `dist\Vela\vela.exe`, kullanıcının masaüstünden bağımsız, gizli bir Windows masaüstünde başlatılarak duman testinden geçirildi: süreç ayakta kaldı, `Vela` penceresi oluştu, 5 örnek dosyanın medya bilgileri (H.264, 2 ses, 2 altyazı, 4 bölüm) kaydedildi.

@@ -28,7 +28,7 @@ Vela; büyük MKV/MP4 arşivlerini dönüştürmeden, donanım hızlandırmalı 
 
 ## İndir ve çalıştır
 
-1. GitHub **Releases** bölümünden `Vela-1.0.0-win64.zip` dosyasını indirin.
+1. GitHub **Releases** bölümünden ([v1.0.0](https://github.com/TReaperTR/vela-player/releases/tag/v1.0.0)) `Vela-1.0.0-win64.zip` dosyasını indirin.
 2. Klasöre çıkarın ve `vela.exe` dosyasını çift tıklayın. Kurulum gerekmez.
 3. İlk açılışta örnek koleksiyon yüklenir. Kendi arşiviniz için **Klasör ekle** veya **Dosya ekle** düğmesini kullanın.
 
